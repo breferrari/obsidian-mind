@@ -105,6 +105,7 @@ Subagents run in isolated context windows via `.claude/agents/`. They don't poll
 | SessionStart | On startup/resume | QMD re-index, inject North Star, active work, recent changes, tasks, file listing |
 | UserPromptSubmit | Every message | Classify content (decision, incident, 1:1, win, architecture, person, project update) and inject routing hints |
 | PostToolUse | After writing `.md` | Validates frontmatter, checks for wikilinks |
+| PostToolUse | After a qmd search | For a result that is a promoted raw capture, names the note that holds the current text |
 | PreCompact | Before context compaction | Back up session transcript to `thinking/session-logs/` |
 | Stop | After every response | Checklist + hygiene findings, once per session and again when they change, to the user and to the agent (which decides whether to act); ask the agent to run `om-tidy` to act |
 
