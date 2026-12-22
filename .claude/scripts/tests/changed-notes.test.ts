@@ -11,7 +11,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { changedFiles, formatInvalidNotes, invalidChangedNotes } from "../lib/changed-notes.ts";
+import { formatInvalidNotes, invalidChangedNotes } from "../lib/changed-notes.ts";
 import { rmTemp, runScript } from "./_helpers.ts";
 
 const STOP = resolve(dirname(fileURLToPath(import.meta.url)), "../stop-checklist.ts");
@@ -60,6 +60,16 @@ describe("invalidChangedNotes", () => {
 		write("brain/Old.md", BROKEN);
 		commit();
 		assert.deepEqual(invalid(), []);
+	});
+
+	test("an edit to a note that was already broken counts only when it adds a problem", () => {
+		const noDate = VALID.replace("date: 2026-01-01\n", "");
+		for (const f of ["Same", "Worse", "Ünïcode"]) write(`brain/${f}.md`, noDate);
+		commit();
+		write("brain/Same.md", `${noDate}\nOne more line.\n`);
+		write("brain/Ünïcode.md", `${noDate}\nOne more line.\n`);
+		write("brain/Worse.md", noDate.replace('description: "ok"\n', ""));
+		assert.deepEqual(invalid(), ["brain/Worse.md"]);
 	});
 
 	test("deleted notes, staged or not, break nothing", () => {
@@ -114,7 +124,6 @@ describe("invalidChangedNotes", () => {
 	test("not a git repository: no list, no findings", () => {
 		rmSync(join(root, ".git"), { recursive: true, force: true });
 		write("brain/New.md", BROKEN);
-		assert.equal(changedFiles(root), null);
 		assert.deepEqual(invalid(), []);
 	});
 });
