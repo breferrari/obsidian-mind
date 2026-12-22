@@ -5,13 +5,13 @@
 
 import { test, describe, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gitIn } from "../lib/git.ts";
 import { isTemplateRemote, sshEnv, syncCheckEnabled, vaultSyncNote } from "../lib/vault-sync.ts";
-import { hookContext, rmTemp, runScript } from "./_helpers.ts";
+import { hookContext, rmTemp, runScript, testGit } from "./_helpers.ts";
 
 const START = resolve(dirname(fileURLToPath(import.meta.url)), "../session-start.ts");
 const TWO_DAYS = 2 * 86_400_000;
@@ -19,11 +19,7 @@ let tmp = "";
 let other = "";
 let here = "";
 
-const git = (cwd: string, ...args: string[]): string => {
-	const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args], { cwd, encoding: "utf-8", windowsHide: true });
-	assert.equal(r.status, 0, r.stderr);
-	return r.stdout;
-};
+const git = testGit;
 const commit = (cwd: string, file: string, content = "x"): void => {
 	writeFileSync(join(cwd, file), content);
 	git(cwd, "add", "-A");
@@ -71,6 +67,12 @@ describe("vaultSyncNote", () => {
 		assert.doesNotMatch(note, /push/i);
 	});
 
+	test("a note staged long ago and never committed is only on this machine too", () => {
+		writeFileSync(join(here, "Staged.md"), "x");
+		git(here, "add", "Staged.md");
+		assert.match(vaultSyncNote(here, Date.now() + TWO_DAYS) ?? "", /1 file\(s\) uncommitted.*Staged\.md/);
+	});
+
 	test("an unreachable remote is said, since silence would read as up to date", () => {
 		rmSync(other, { recursive: true, force: true });
 		assert.match(vaultSyncNote(here) ?? "", /could not be reached/);
@@ -82,9 +84,9 @@ describe("vaultSyncNote", () => {
 		delete process.env["GIT_SSH"];
 		try {
 			git(here, "config", "core.sshCommand", "");
-			assert.match(sshEnv(here)["GIT_SSH_COMMAND"] ?? "", /BatchMode=yes/);
+			assert.match(sshEnv(gitIn(here, 5_000))["GIT_SSH_COMMAND"] ?? "", /BatchMode=yes/);
 			git(here, "config", "core.sshCommand", "ssh -i my-key");
-			assert.deepEqual(sshEnv(here), {});
+			assert.deepEqual(sshEnv(gitIn(here, 5_000)), {});
 		} finally {
 			if (saved.cmd !== undefined) process.env["GIT_SSH_COMMAND"] = saved.cmd;
 			if (saved.ssh !== undefined) process.env["GIT_SSH"] = saved.ssh;
