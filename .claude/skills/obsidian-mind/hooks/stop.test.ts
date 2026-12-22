@@ -1,5 +1,5 @@
 import { describe, expect, test } from "claude-code/testing";
-import { engine, type On, type Reply } from "./world.ts";
+import { engine, type Kit, type On, type Reply } from "./world.ts";
 import { carriesReport, fromPerson, parseStopReport, ranIn, summaryLine, withLine, type StopReport } from "./stop.ts";
 
 // Run with `claude plugin test .claude/skills/obsidian-mind`. Each test's own
@@ -59,6 +59,11 @@ const ok = (r: StopReport) => () => ({ exitCode: 0, stdout: JSON.stringify({ rep
 const answered = (extra: Record<string, unknown> = {}) =>
 	({ answer: "the answer", durationMs: 1, isAborted: false, turnId: "t", reason: "answer", ...extra }) as never;
 
+/** A prompt the person typed, as Claude Code raises it. */
+const typed = ($: Kit, text: string) => $.prompt.submit({ text, wait: false, origin: { kind: "composer" } });
+
+/** The plugin test runtime has it, but its typings do not name it. */
+declare const setTimeout: (done: (value: unknown) => void, ms: number) => unknown;
 /** Let an unawaited submit and its follow-up settle. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -74,18 +79,18 @@ describe("Stop report (#266)", () => {
 		expect(JSON.parse(world.runs[0]?.init?.stdin ?? "{}")).toEqual(expect.objectContaining({ om_mod: "report" }));
 		expect(world.passedDown[0]?.["om_mod"]).toBe("standdown");
 
-		await $.prompt.submit({ text: "next" });
+		await typed($, "next");
 		expect(world.submitted[0]?.context).toEqual([HANDED("k1")]);
-		await $.prompt.submit({ text: "after" });
+		await typed($, "after");
 		expect(world.submitted[1]?.context ?? []).toEqual([]);
 	});
 
 	test("the same findings again: nothing is queued a second time", async ($, on) => {
 		const world = stopWorld(on, ok(report("same")));
 		await $.classic.Stop({ stop_hook_active: false });
-		await $.prompt.submit({ text: "first" });
+		await typed($, "first");
 		await $.classic.Stop({ stop_hook_active: false });
-		await $.prompt.submit({ text: "second" });
+		await typed($, "second");
 
 		expect(world.runs.length).toBe(2);
 		expect(world.submitted[0]?.context).toEqual([HANDED("same")]);
@@ -97,10 +102,10 @@ describe("Stop report (#266)", () => {
 		let key = "a";
 		const world = stopWorld(on, () => ({ exitCode: 0, stdout: JSON.stringify({ report: report(key) }) }));
 		await $.classic.Stop({ stop_hook_active: false });
-		await $.prompt.submit({ text: "first" });
+		await typed($, "first");
 		key = "b";
 		await $.classic.Stop({ stop_hook_active: false });
-		await $.prompt.submit({ text: "second" });
+		await typed($, "second");
 
 		expect(world.submitted[1]?.context).toEqual([HANDED("b")]);
 	});
@@ -110,9 +115,9 @@ describe("Stop report (#266)", () => {
 		// is reset when a new session begins, so the key does not rely on it.
 		const world = stopWorld(on, ok(report("shared")));
 		await $.classic.Stop({ stop_hook_active: false, session_id: "s1" });
-		await $.prompt.submit({ text: "first" });
+		await typed($, "first");
 		await $.classic.Stop({ stop_hook_active: false, session_id: "s2" });
-		await $.prompt.submit({ text: "second" });
+		await typed($, "second");
 
 		expect(world.submitted[0]?.context).toEqual([HANDED("shared")]);
 		expect(world.submitted[1]?.context).toEqual([HANDED("shared")]);
@@ -122,7 +127,7 @@ describe("Stop report (#266)", () => {
 		const world = stopWorld(on, ok(report("k")));
 		await $.classic.Stop({ stop_hook_active: false });
 		world.dropNext = true;
-		await $.prompt.submit({ text: "blocked" });
+		await typed($, "blocked");
 
 		expect((await $.turn.complete(answered())).text).toBe(LINE);
 	});
@@ -131,8 +136,8 @@ describe("Stop report (#266)", () => {
 		const world = stopWorld(on, ok(report("kept")));
 		await $.classic.Stop({ stop_hook_active: false });
 		world.dropNext = true;
-		await $.prompt.submit({ text: "blocked" });
-		await $.prompt.submit({ text: "entered" });
+		await typed($, "blocked");
+		await typed($, "entered");
 
 		expect(world.submitted[1]?.context).toEqual([HANDED("kept")]);
 	});
@@ -141,7 +146,7 @@ describe("Stop report (#266)", () => {
 		const world = stopWorld(on, ok(report("mine")));
 		await $.classic.Stop({ stop_hook_active: false });
 		await $.prompt.submit({ text: "from a peer", origin: { kind: "peer" } } as never);
-		await $.prompt.submit({ text: "typed" });
+		await typed($, "typed");
 
 		expect(world.submitted[0]?.context ?? []).toEqual([]);
 		expect(world.submitted[1]?.context).toEqual([HANDED("mine")]);
@@ -158,7 +163,7 @@ describe("Stop report (#266)", () => {
 	test("when the script fails, the settings hook gets the original event and nothing is queued", async ($, on) => {
 		const world = stopWorld(on, () => ({ exitCode: 1, stdout: "" }));
 		await $.classic.Stop({ stop_hook_active: false });
-		await $.prompt.submit({ text: "next" });
+		await typed($, "next");
 
 		expect(world.runs.length).toBe(1);
 		expect(world.passedDown[0]?.["om_mod"]).toBe(undefined);
@@ -168,7 +173,7 @@ describe("Stop report (#266)", () => {
 	test("an unusable report counts as a failure too", async ($, on) => {
 		const world = stopWorld(on, () => ({ exitCode: 0, stdout: '{"report":{"key":"k"}}' }));
 		await $.classic.Stop({ stop_hook_active: false });
-		await $.prompt.submit({ text: "next" });
+		await typed($, "next");
 
 		expect(world.runs.length).toBe(1);
 		expect(world.passedDown[0]?.["om_mod"]).toBe(undefined);
@@ -215,9 +220,9 @@ describe("the line under the answer (#266)", () => {
 	test("a prompt that took the report and then ran: delivered, not put back", async ($, on) => {
 		const world = stopWorld(on, ok(report("k")));
 		await $.classic.Stop({ stop_hook_active: false });
-		await $.prompt.submit({ text: "typed" });
+		await typed($, "typed");
 		await $.turn.start({ text: "typed", turnId: "t1" });
-		await $.prompt.submit({ text: "after" });
+		await typed($, "after");
 
 		expect(world.submitted[1]?.context ?? []).toEqual([]);
 	});
@@ -225,10 +230,10 @@ describe("the line under the answer (#266)", () => {
 	test("a delivered report stays delivered when later turns start", async ($, on) => {
 		const world = stopWorld(on, ok(report("k")));
 		await $.classic.Stop({ stop_hook_active: false });
-		await $.prompt.submit({ text: "typed" });
+		await typed($, "typed");
 		await $.turn.start({ text: "typed", turnId: "t1" });
 		await $.turn.start({ text: "a later prompt", turnId: "t2" });
-		await $.prompt.submit({ text: "after" });
+		await typed($, "after");
 
 		expect(world.submitted[1]?.context ?? []).toEqual([]);
 	});
@@ -237,9 +242,9 @@ describe("the line under the answer (#266)", () => {
 		const world = stopWorld(on, ok(report("k")));
 		await $.classic.Stop({ stop_hook_active: false, session_id: "A" });
 		world.duringNext = () => $.classic.SessionStart({ source: "clear", session_id: "B" } as never);
-		await $.prompt.submit({ text: "entering across the clear" });
+		await typed($, "entering across the clear");
 		await $.turn.start({ text: "new conversation", turnId: "t1" });
-		await $.prompt.submit({ text: "next" });
+		await typed($, "next");
 
 		expect(world.submitted[1]?.context ?? []).toEqual([]);
 	});
@@ -247,9 +252,9 @@ describe("the line under the answer (#266)", () => {
 	test("a held short prompt is not taken as run by another prompt that merely contains it", async ($, on) => {
 		const world = stopWorld(on, ok(report("k")));
 		await $.classic.Stop({ stop_hook_active: false });
-		await $.prompt.submit({ text: "ok" });
+		await typed($, "ok");
 		await $.turn.start({ text: "looks ok now", turnId: "t1" });
-		await $.prompt.submit({ text: "next" });
+		await typed($, "next");
 
 		expect(world.submitted[1]?.context).toEqual([HANDED("k")]);
 	});
@@ -260,7 +265,7 @@ describe("the line under the answer (#266)", () => {
 		await $.classic.Stop({ stop_hook_active: false });
 		fail = true;
 		await $.classic.Stop({ stop_hook_active: false });
-		await $.prompt.submit({ text: "next" });
+		await typed($, "next");
 
 		expect(world.passedDown[1]?.["om_mod"]).toBe(undefined);
 		expect(world.submitted[0]?.context ?? []).toEqual([]);
@@ -269,10 +274,10 @@ describe("the line under the answer (#266)", () => {
 	test("a queued prompt pulled back before it ran: the report goes back to the queue", async ($, on) => {
 		const world = stopWorld(on, ok(report("k")));
 		await $.classic.Stop({ stop_hook_active: false });
-		await $.prompt.submit({ text: "queued, then pulled back" });
+		await typed($, "queued, then pulled back");
 		// Another prompt's turn starts first: the queue runs in order, so the first one never ran.
 		await $.turn.start({ text: "sent instead", turnId: "t1" });
-		await $.prompt.submit({ text: "next" });
+		await typed($, "next");
 
 		expect(world.submitted[1]?.context).toEqual([HANDED("k")]);
 	});
@@ -280,9 +285,9 @@ describe("the line under the answer (#266)", () => {
 	test("queued prompts folded into one turn: the one holding the report ran", async ($, on) => {
 		const world = stopWorld(on, ok(report("k")));
 		await $.classic.Stop({ stop_hook_active: false });
-		await $.prompt.submit({ text: "first" });
+		await typed($, "first");
 		await $.turn.start({ text: "first\nsecond", turnId: "t1" });
-		await $.prompt.submit({ text: "after" });
+		await typed($, "after");
 
 		expect(world.submitted[1]?.context ?? []).toEqual([]);
 	});
@@ -290,10 +295,10 @@ describe("the line under the answer (#266)", () => {
 	test("a turn begun without a prompt says nothing about the queue", async ($, on) => {
 		const world = stopWorld(on, ok(report("k")));
 		await $.classic.Stop({ stop_hook_active: false });
-		await $.prompt.submit({ text: "typed" });
+		await typed($, "typed");
 		await $.turn.start({ text: "", turnId: "t0" });
 		await $.turn.start({ text: "typed", turnId: "t1" });
-		await $.prompt.submit({ text: "after" });
+		await typed($, "after");
 
 		expect(world.submitted[1]?.context ?? []).toEqual([]);
 	});
@@ -301,10 +306,10 @@ describe("the line under the answer (#266)", () => {
 	test("a report in flight across a /clear is not put back when another turn starts", async ($, on) => {
 		const world = stopWorld(on, ok(report("k")));
 		await $.classic.Stop({ stop_hook_active: false, session_id: "A" });
-		await $.prompt.submit({ text: "queued" });
+		await typed($, "queued");
 		await $.classic.SessionStart({ source: "clear", session_id: "B" } as never);
 		await $.turn.start({ text: "new conversation", turnId: "t1" });
-		await $.prompt.submit({ text: "next" });
+		await typed($, "next");
 
 		expect(world.submitted[1]?.context ?? []).toEqual([]);
 	});
@@ -314,8 +319,8 @@ describe("the line under the answer (#266)", () => {
 		await $.classic.Stop({ stop_hook_active: false, session_id: "A" });
 		world.duringNext = () => $.classic.SessionStart({ source: "clear", session_id: "B" } as never);
 		world.dropNext = true;
-		await $.prompt.submit({ text: "in flight, then blocked" });
-		await $.prompt.submit({ text: "first in the new conversation" });
+		await typed($, "in flight, then blocked");
+		await typed($, "first in the new conversation");
 
 		expect(world.submitted[1]?.context ?? []).toEqual([]);
 	});
@@ -325,11 +330,11 @@ describe("the line under the answer (#266)", () => {
 		const shown = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`s${i + 1}`, { key: "k", delivered: true }]));
 		const world = stopWorld(on, ok(report("k")), { shown });
 		await $.classic.Stop({ stop_hook_active: false, session_id: "s21" });
-		await $.prompt.submit({ text: "drain" });
+		await typed($, "drain");
 		await $.classic.Stop({ stop_hook_active: false, session_id: "s20" });
-		await $.prompt.submit({ text: "kept" });
+		await typed($, "kept");
 		await $.classic.Stop({ stop_hook_active: false, session_id: "s1" });
-		await $.prompt.submit({ text: "forgotten" });
+		await typed($, "forgotten");
 
 		expect(world.submitted[1]?.context ?? []).toEqual([]);
 		expect(world.submitted[2]?.context).toEqual([HANDED("k")]);
@@ -342,7 +347,7 @@ describe("the line under the answer (#266)", () => {
 		await $.classic.SessionStart({ source: "resume", session_id: "B" } as never);
 		await $.classic.SessionStart({ source: "resume", session_id: "A" } as never);
 		await $.classic.Stop({ stop_hook_active: false, session_id: "A" });
-		await $.prompt.submit({ text: "typed" });
+		await typed($, "typed");
 
 		expect(world.submitted[0]?.context).toEqual([HANDED("k")]);
 	});
@@ -352,10 +357,10 @@ describe("the line under the answer (#266)", () => {
 		await $.classic.Stop({ stop_hook_active: false, session_id: "A" });
 		// As observed on 2.1.288: the prompt's turn starts inside its own submit.
 		world.duringNext = () => $.turn.start({ text: "first", turnId: "t1" });
-		await $.prompt.submit({ text: "first" });
+		await typed($, "first");
 		await $.classic.SessionStart({ source: "resume", session_id: "A" } as never);
 		await $.classic.Stop({ stop_hook_active: false, session_id: "A" });
-		await $.prompt.submit({ text: "second" });
+		await typed($, "second");
 
 		expect(world.submitted[0]?.context).toEqual([HANDED("k")]);
 		expect(world.submitted[1]?.context ?? []).toEqual([]);
@@ -366,7 +371,7 @@ describe("the line under the answer (#266)", () => {
 		const world = stopWorld(on, ok(report("k")), { shown: { A: { key: "k", delivered: false } } });
 		await $.classic.SessionStart({ source: "resume", session_id: "A" } as never);
 		await $.classic.Stop({ stop_hook_active: false, session_id: "A" });
-		await $.prompt.submit({ text: "first after the resume" });
+		await typed($, "first after the resume");
 
 		expect(world.submitted[0]?.context).toEqual([HANDED("k")]);
 	});
@@ -375,7 +380,7 @@ describe("the line under the answer (#266)", () => {
 		const world = stopWorld(on, ok(report("k")), { shown: { A: { key: "k", delivered: true } } });
 		await $.classic.SessionStart({ source: "resume", session_id: "A" } as never);
 		await $.classic.Stop({ stop_hook_active: false, session_id: "A" });
-		await $.prompt.submit({ text: "first after the resume" });
+		await typed($, "first after the resume");
 
 		expect(world.submitted[0]?.context ?? []).toEqual([]);
 	});
@@ -387,7 +392,7 @@ describe("the line under the answer (#266)", () => {
 		for (let turn = 1; turn <= 6; turn++) {
 			await $.classic.Stop({ stop_hook_active: false, session_id: "A" });
 			world.duringNext = () => $.turn.start({ text: `prompt ${turn}`, turnId: `t${turn}` });
-			await $.prompt.submit({ text: `prompt ${turn}` });
+			await typed($, `prompt ${turn}`);
 		}
 
 		const carried = world.submitted.map((p) => (p.context ?? []).length);
@@ -398,9 +403,9 @@ describe("the line under the answer (#266)", () => {
 		const world = stopWorld(on, ok(report("k")));
 		await $.classic.Stop({ stop_hook_active: false });
 		await $.classic.SessionStart({ source: "compact" } as never);
-		await $.prompt.submit({ text: "first" });
+		await typed($, "first");
 		await $.classic.Stop({ stop_hook_active: false });
-		await $.prompt.submit({ text: "second" });
+		await typed($, "second");
 
 		expect(world.submitted[0]?.context).toEqual([HANDED("k")]);
 		expect(world.submitted[1]?.context ?? []).toEqual([]);
@@ -436,7 +441,7 @@ describe("the line under the answer (#266)", () => {
 			await $.classic.SessionStart({ source } as never);
 
 			expect((await $.turn.complete(answered())).text).toBe("the answer");
-			await $.prompt.submit({ text: "first in the new conversation" });
+			await typed($, "first in the new conversation");
 			expect(world.submitted.at(-1)?.context ?? []).toEqual([]);
 		});
 	}
@@ -445,7 +450,7 @@ describe("the line under the answer (#266)", () => {
 		stopWorld(on, ok(report("k")));
 		await $.classic.Stop({ stop_hook_active: false });
 		await $.turn.complete(answered({ reason: "refusal" }));
-		await $.prompt.submit({ text: "typed" });
+		await typed($, "typed");
 
 		expect((await $.turn.complete(answered())).text).toBe("the answer");
 	});
@@ -459,8 +464,8 @@ describe("the line under the answer (#266)", () => {
 			await $.classic.Stop({ stop_hook_active: false });
 		};
 		world.dropNext = true;
-		await $.prompt.submit({ text: "blocked" });
-		await $.prompt.submit({ text: "typed" });
+		await typed($, "blocked");
+		await typed($, "typed");
 
 		expect(world.submitted[1]?.context).toEqual([HANDED("new")]);
 	});
@@ -479,7 +484,7 @@ describe("an urgent finding (#266)", () => {
 		expect(world.submitted[0]?.text).toBe("push blocked");
 		expect(world.submitted[0]?.origin).toEqual(expect.objectContaining({ kind: "plugin", name: "obsidian-mind" }));
 		expect(world.submitted[0]?.context).toEqual([WITH_URGENT("k", "push blocked")]);
-		await $.prompt.submit({ text: "typed" });
+		await typed($, "typed");
 		expect(world.submitted[1]?.context ?? []).toEqual([]);
 	});
 
@@ -493,7 +498,7 @@ describe("an urgent finding (#266)", () => {
 			set(world);
 			await $.turn.complete(answered());
 			await settle();
-			await $.prompt.submit({ text: "typed" });
+			await typed($, "typed");
 
 			expect(world.submitted[1]?.context).toEqual([WITH_URGENT("k", "push blocked")]);
 		});
@@ -513,7 +518,7 @@ describe("an urgent finding (#266)", () => {
 		expect(world.submitted.map((p) => p.text)).toEqual(["urgent a"]);
 
 		// The person speaks and gets that report; their turn's new finding gets a turn again.
-		await $.prompt.submit({ text: "typed" });
+		await typed($, "typed");
 		expect(world.submitted[1]?.context).toEqual([WITH_URGENT("b", "urgent b")]);
 		key = "c";
 		await $.classic.Stop({ stop_hook_active: false });
@@ -529,7 +534,7 @@ describe("an urgent finding (#266)", () => {
 		await $.turn.complete(answered());
 		await settle();
 		await $.turn.complete(answered({ reason: "aborted" }));
-		await $.prompt.submit({ text: "typed" });
+		await typed($, "typed");
 		key = "b";
 		await $.classic.Stop({ stop_hook_active: false });
 		await $.turn.complete(answered());
@@ -561,7 +566,7 @@ describe("an urgent finding (#266)", () => {
 			key = "b";
 			await $.classic.Stop({ stop_hook_active: false });
 		};
-		await $.prompt.submit({ text: "typed" });
+		await typed($, "typed");
 		expect(world.submitted[0]?.context).toEqual([HANDED("a")]);
 
 		expect((await $.turn.complete(answered())).text).toBe(LINE_URGENT);
@@ -576,7 +581,7 @@ describe("an urgent finding (#266)", () => {
 		await $.turn.complete(answered());
 		await settle();
 		world.dropNext = true;
-		await $.prompt.submit({ text: "blocked" });
+		await typed($, "blocked");
 		key = "b";
 		await $.classic.Stop({ stop_hook_active: false });
 		await $.turn.complete(answered());

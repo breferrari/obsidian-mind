@@ -8,6 +8,9 @@ import { mock, type test } from "claude-code/testing";
 /** The `on` a plugin test receives. */
 export type On = Parameters<Extract<Parameters<typeof test>[1], (...args: never[]) => unknown>>[1];
 
+/** The `$` a plugin test receives. */
+export type Kit = Parameters<Extract<Parameters<typeof test>[1], (...args: never[]) => unknown>>[0];
+
 /** What a vault script prints, as `process.run` reports it. */
 export type Reply = { exitCode: number; stdout: string; stderr?: string; truncated?: boolean };
 

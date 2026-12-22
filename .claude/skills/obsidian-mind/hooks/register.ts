@@ -259,12 +259,13 @@ export const register: Register = (on) => {
 	on("turn.start", async ($, e, next) => {
 		// Only the main loop's prompts carry the report; a turn begun without a
 		// prompt (a continuation, text "") says nothing about the queue.
-		let held: PluginState["obsidian-mind"]["inFlight"] = null;
+		// Asserted, not annotated: the callback assigns it, which narrowing does not see.
+		let held = null as PluginState["obsidian-mind"]["inFlight"];
 		await update($, inFlight, (now) => {
 			held = now;
 			return now === null || e.text === "" ? now : null;
 		});
-		const waiting: PluginState["obsidian-mind"]["inFlight"] = held;
+		const waiting = held;
 		if (waiting === null || e.text === "") return next(e);
 		// Queued prompts run in order and may be folded into one turn, so a turn
 		// whose text holds the prompt's ran it: delivered, and remembered as
