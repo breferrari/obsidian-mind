@@ -75,6 +75,8 @@ import {
 import { parseInfraRootFilenames } from "./lib/session-start.ts";
 import { claimChanged } from "./lib/hint-state.ts";
 import { reportKey } from "./lib/report-key.ts";
+import { refreshMemoryIndex } from "./lib/memory-refresh.ts";
+import { formatInvalidNotes, invalidChangedNotes, invalidNotesClaim } from "./lib/changed-notes.ts";
 import { resolveProjectDir } from "./lib/project-dir.ts";
 
 const DEBOUNCE_MS = 30_000;
@@ -139,14 +141,26 @@ try {
 } catch {
 	/* missing manifest → default open-loop config */
 }
+const memoryRoot = parseMemoryRoot(manifestJson);
 const report = scanActiveHygiene(
 	vaultRoot,
 	Date.now(),
 	parseOpenLoopConfig(manifestJson),
 	parseInfraRootFilenames(manifestJson),
-	parseMemoryRoot(manifestJson),
+	memoryRoot,
 );
+// What else this hook checks. Each finding is stated once here, and the
+// report, the user's summary and the report's identity are all made from it.
+type Finding = { readonly claim: string; readonly lines: readonly string[]; /** What must differ for it to count as new. */ readonly identity: unknown };
+const findings: Finding[] = [];
+// Notes changed by any route, a shell command above all (#426).
+const invalidNotes = invalidChangedNotes(vaultRoot, manifestJson, memoryRoot);
+if (invalidNotes.length > 0) findings.push({ claim: invalidNotesClaim(invalidNotes.length), lines: formatInvalidNotes(invalidNotes), identity: { invalidNotes } });
+// brain/ may have changed this turn, by any route: the index follows (#425).
+const memoryProblem = refreshMemoryIndex(vaultRoot);
+if (memoryProblem !== null) findings.push({ claim: memoryProblem.claim, lines: [`⚠️  ${memoryProblem.text}`], identity: { memoryIndex: memoryProblem.kind } });
 const hygieneLines = formatActiveHygiene(report);
+for (const { lines } of findings) hygieneLines.push(...(hygieneLines.length > 0 ? [""] : []), ...lines);
 
 // No trailing newline: this is a message rendered by the agent's UI, not a
 // line written to a stream.
@@ -164,8 +178,8 @@ const message =
 const sessionId = input?.session_id;
 const isStop = input?.hook_event_name === "Stop";
 const hasSession = typeof sessionId === "string" && sessionId !== "";
-const key = reportKey({ checklist, report }, HYGIENE_VOLATILE_FIELDS);
-const claims = hygieneClaims(report);
+const key = reportKey({ checklist, report, findings: findings.map((f) => f.identity) }, HYGIENE_VOLATILE_FIELDS);
+const claims = [...hygieneClaims(report), ...findings.map((f) => f.claim)];
 
 if (omMod === "report") {
 	// The mod's own run (lib/om-mod.ts): the report as data. The mod draws the

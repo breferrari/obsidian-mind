@@ -193,7 +193,7 @@ The `om` server sends a lexical *and* a vector sub-query, so retrieval finds the
 
 **Folders group by purpose. Links group by meaning.** A note lives in one folder (its home) but links to many notes (its context). Your agent maintains this graph — linking work notes to people, decisions, and competencies automatically. When review season arrives, the backlinks on each competency note are already the evidence trail. A note without links is a bug.
 
-**Vault-first memory** keeps context across sessions and machines. All durable knowledge lives in `brain/` topic notes (git-tracked, Obsidian-browsable, linked). Claude Code's `MEMORY.md` (`~/.claude/`) is an auto-loaded index that points to vault locations — never the storage itself. This means memories survive machine changes and are part of the graph.
+**Vault-first memory** keeps context across sessions and machines. All durable knowledge lives in `brain/` topic notes (git-tracked, Obsidian-browsable, linked). Claude Code's `MEMORY.md` (`~/.claude/`) is an auto-loaded index that points to vault locations — never the storage itself. The hooks regenerate it from `brain/`. This means memories survive machine changes and are part of the graph.
 
 **Sessions have a designed lifecycle.** The `SessionStart` hook auto-injects your North Star goals, active projects, recent changes, open tasks, and the full vault file listing — your agent starts every session with context, not a blank slate. At the end, say "wrap up" and the agent runs `/om-wrap-up` — verifying notes, updating indexes, and spotting uncaptured wins. The `AGENTS.md` operating manual governs everything in between: where to file things, how to link, when to split a note, what to do with decisions and incidents.
 
@@ -206,6 +206,7 @@ The lifecycle hooks handle routing automatically:
 | 🚀 SessionStart | On startup/resume | QMD re-index + self-heal, inject North Star focus, active work, recent changes, tasks, file listing, vault-hygiene drift flags — held under a byte budget that fits Claude Code's hook output cap, ending with an injection-size meter |
 | 💬 UserPromptSubmit | Every message | Classifies content (decision, incident, win, 1:1, architecture, person, project update) and injects routing hints; points the agent at your notes on the people, teams and active projects you name; also hands the agent the Stop report from the previous turn |
 | ✍️ PostToolUse | After writing `.md` | Validates frontmatter + wikilinks, blocks misplaced memory files, flags oversized notes (split, don't trim) and write-time topic clusters |
+| 🔎 PostToolUse | After a qmd search | When a result is a raw capture that was promoted, names the note that holds the current text |
 | 💾 PreCompact | Before context compaction | Backs up session transcript to `thinking/session-logs/` |
 | 🏁 Stop | After every response | Checklist + concrete drift findings (same hygiene scan as SessionStart), shown once per session and again only when they change: you see a short summary, one line per section, and the agent gets the full report with your next message and decides whether to act; hands drift to `om-tidy` |
 
@@ -559,7 +560,7 @@ templates/              Obsidian templates with YAML frontmatter
   agents/               10 subagents
   scripts/              Hook scripts + charcount.ts utility
   skills/               Obsidian + QMD skills, and the obsidian-mind mod
-  settings.json         5 hooks configuration
+  settings.json         hooks configuration
 
 .scripts/                Vault-level tooling — QMD bootstrap (run once on a fresh clone)
 

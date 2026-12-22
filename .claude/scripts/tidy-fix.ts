@@ -45,12 +45,10 @@ import {
 	mkdirSync,
 	readdirSync,
 	readFileSync,
-	realpathSync,
 	renameSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
-import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { isMainModule } from "./lib/main-guard.ts";
 import {
@@ -64,8 +62,7 @@ import {
 	scanActiveHygiene,
 	walkMarkdown,
 } from "./lib/active-hygiene.ts";
-import { generateMemoryIndex } from "./lib/automemory-index.ts";
-import { collectBrainNotes } from "./generate-memory-index.ts";
+import { collectBrainNotes, deriveMemoryDir, refreshMemoryIndex } from "./lib/memory-refresh.ts";
 import { resolveProjectDir } from "./lib/project-dir.ts";
 
 const ACTIVE_REL = "work/active";
@@ -92,41 +89,6 @@ function recordFix(
 	if (!apply) report.fixed.push(line);
 	else if (act()) report.fixed.push(line);
 	else report.failed.push(line);
-}
-
-/**
- * Claude Code's project folder name: every character that is not a letter,
- * a digit or `-` becomes `-`, case kept, on every platform. Observed:
- * `C:\Dev\site.com-next` → `C--Dev-site-com-next`, a path with spaces →
- * dashes, `C:\` → `C--`, `/home/a/vault` → `-home-a-vault`. The same rule as
- * `.github/scripts/delivery-gate.ts:sessionDirs`.
- */
-export function projectSlug(path: string): string {
-	return path.replace(/[^A-Za-z0-9-]/g, "-");
-}
-
-/**
- * The auto-memory folder for this vault. Claude Code may slug the path as
- * given or as resolved (macOS's /var is /private/var), so both are tried and
- * the first that exists wins; neither existing means no memory here.
- */
-function deriveMemoryDir(vaultRoot: string): string {
-	const override = process.env["TIDY_FIX_MEMORY_DIR"];
-	if (override) return override;
-	const projects = join(
-		process.env["CLAUDE_CONFIG_DIR"] ?? join(homedir(), ".claude"),
-		"projects",
-	);
-	let real = vaultRoot;
-	try {
-		real = realpathSync(vaultRoot);
-	} catch {
-		/* keep the path as given */
-	}
-	const dirs = [...new Set([vaultRoot, real].map(projectSlug))].map((slug) =>
-		join(projects, slug, "memory"),
-	);
-	return dirs.find((d) => existsSync(d)) ?? (dirs[0] as string);
 }
 
 /** git mv with a plain-rename fallback (still zero-loss; noted in output). */
@@ -281,24 +243,13 @@ function fixMisplacedMemory(
 		// THEN remove the verified strays — hegu-1's sequence from #81.
 		// Removal is GATED on successful regeneration: if the index step
 		// fails, the strays stay (copies remain in brain/ for inspection).
-		let indexOk = false;
-		try {
-			const notes = collectBrainNotes(vaultRoot);
-			if (notes !== null) {
-				writeFileSync(join(memDir, "MEMORY.md"), generateMemoryIndex(notes));
-				report.notes.push("  MEMORY.md regenerated");
-				indexOk = true;
-			} else {
-				report.notes.push(
-					"  index NOT regenerated (brain/ unreadable) — strays left in place",
-				);
-			}
-		} catch {
-			report.notes.push(
-				"  index regeneration failed — strays left in place",
-			);
+		const problem = collectBrainNotes(vaultRoot) === null ? { kind: "unreadable", text: "brain/ unreadable" } : refreshMemoryIndex(vaultRoot);
+		if (problem !== null && problem.kind !== "over-budget") {
+			report.notes.push(`  index NOT regenerated (${problem.text}) — strays left in place`);
+			return;
 		}
-		if (!indexOk) return;
+		report.notes.push("  MEMORY.md regenerated");
+		if (problem !== null) report.notes.push(`  ${problem.text}`);
 		for (const stray of entries) {
 			const target = join(vaultRoot, "brain", stray);
 			if (!existsSync(target)) continue; // refused or verify-failed

@@ -39,6 +39,7 @@ import {
 	auditPromotions,
 	type PromotedResolution,
 	type NoteCache,
+	formatPromotedRef,
 } from "./memory-promoted.ts";
 import { createMemoryIndex } from "./memory-index.ts";
 import { validateMemory, writeMemory, renderMemory, resolveLinks, neutralizeWikilinks } from "./memory-write.ts";
@@ -206,10 +207,7 @@ const auditField = (s: string): string =>
 function promotedFacet(p: PromotedResolution): string {
 	switch (p.status) {
 		case "served":
-			// A block is addressed `#^id` and a heading `#Text`. Assuming the block
-			// form handed a heading promotion back as `Note.md#^Some Heading`, which
-			// is not a reference the caller can paste anywhere.
-			return `promoted text from ${p.note}#${p.kind === "block" ? "^" : ""}${p.anchor}${
+			return `promoted text from ${formatPromotedRef(p)}${
 				p.truncated ? " (TRUNCATED to the served cap)" : ""
 			}`;
 		case "no-anchor":

@@ -92,6 +92,8 @@ import { HANDOFF_DIR } from "./lib/stop-handoff.ts";
 import { forget, HINT_STATE_PATH, SUBJECT_KEY } from "./lib/hint-state.ts";
 import { debug, envelopedLimit, fitWithMeter, type OutputLimit, readStdinJson, writeHookOutput } from "./lib/hook-io.ts";
 import { readOmMod } from "./lib/om-mod.ts";
+import { refreshMemoryIndex } from "./lib/memory-refresh.ts";
+import { syncCheckEnabled, vaultSyncNote } from "./lib/vault-sync.ts";
 import { resolveProjectDir } from "./lib/project-dir.ts";
 
 type HookInput = { readonly source?: unknown; readonly session_id?: unknown; readonly om_reinject?: unknown };
@@ -661,6 +663,22 @@ if (qmdVersionNote !== null) {
 	sections.push({
 		header: "### QMD Version",
 		body: qmdVersionNote,
+		priority: PRIORITY.LOAD_BEARING,
+	});
+}
+
+// Notes missing here, or only here, when the vault asked for the check (#432).
+// Not in Gemini's re-injection build, which is this same session.
+const syncNote = !reinjectBuild && syncCheckEnabled(manifestJson) ? vaultSyncNote(cwd) : null;
+if (syncNote !== null) sections.push({ header: "### Vault Sync", body: syncNote, priority: PRIORITY.LOAD_BEARING });
+
+// brain/ may have changed since the last session here, by a pull above all
+// (#425). Not in Gemini's re-injection build, which is this same session.
+const memoryProblem = reinjectBuild ? null : refreshMemoryIndex(cwd);
+if (memoryProblem !== null) {
+	sections.push({
+		header: "### Memory Index",
+		body: `⚠️ ${memoryProblem.text}`,
 		priority: PRIORITY.LOAD_BEARING,
 	});
 }
