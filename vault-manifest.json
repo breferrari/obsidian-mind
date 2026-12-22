@@ -1,7 +1,7 @@
 {
   "template": "obsidian-mind",
-  "version": "10.0.0",
-  "released": "2026-10-12",
+  "version": "10.1.0",
+  "released": "2026-12-22",
   "qmd_index": "",
   "qmd_min_version": "2.0.0",
   "open_loop_dirs": [
@@ -244,6 +244,16 @@
         ".claude/rules/skills.md",
         ".claude/rules/hooks-and-mod.md",
         "AGENTS.md"
+      ],
+      "missing": [
+        ".scripts/gemini-commands.ts"
+      ]
+    },
+    "v10.1": {
+      "exists": [
+        ".scripts/gemini-commands.ts",
+        ".claude/scripts/qmd-promoted.ts",
+        ".gemini/commands/om-capture-1on1.toml"
       ]
     }
   },

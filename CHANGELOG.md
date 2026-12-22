@@ -1,5 +1,50 @@
 # Changelog
 
+## v10.1.0 — 2026-12-22
+
+### Added
+- look up the people, teams and projects a message names
+- say when the vault's checkout is behind its remote
+- give every om command a Gemini CLI wrapper
+
+### Changed
+- describe the Stop label as possibly joined with other plugin names (#334)
+- find a global qmd without spawning npm root -g where npm's prefix is certain
+- make topHeadlines' comment match its code, and pin it
+- take code contributions through assignment, and close unassigned PRs without review
+- point Codex users at the trust gates from Quick Start, and mark per-hook approval as inferred
+- record that Codex takes the SessionStart envelope, and the trust its hooks need
+
+### Fixed
+- pass the mod's type check on current Claude Code
+- validate notes changed through the shell at Stop
+- name the corrected note when a qmd result is a promoted capture
+- keep MEMORY.md within Claude Code's load limit and current
+- guard markSuperseded against concurrent writers
+- run the qmd refresh worker and its qmd steps outside the vault
+- harden npmGlobalRoot against a nameless home, rewritten npmrc keys and untrimmed env values
+- build the Gemini re-injection at PreCompress, not on the prompt path
+- re-inject the session context after a Gemini compression
+- refresh the vault's index only for notes written inside it
+- default the delivery gate to a full model id, and say which model answered
+- treat an empty state-path override as unset, so the refresh debounce and the hook stores hold
+- pass windowsHide on every spawn the scripts start, and scan the source so it stays that way
+- count a symlinked path to the entry script as main, so guarded scripts run in a vault under a symlinked folder
+- strip Gemini settings comments with a one-pass port of strip-json-comments 3.1.1
+- run remember's near-duplicate check only against memories the caller can see
+- start the bootstrap's qmd calls with windowsHide, so Windows opens no console window for each
+- stop remember refusing a correction that passes supersedes
+- mark and order closed notes in search results
+- read Gemini's settings as Gemini does, and report a file it can't load instead of retiring GEMINI.md
+- resolve a shared title to every memory it names, never to the memory itself
+- validate every note a Codex apply_patch writes
+- match Gemini's file tools in the AfterTool hook
+- match every SessionStart source under Codex and Gemini
+- stop the MCP server's detached qmd embed under VAULT_QMD_REFRESH=off
+- give test hook spawns a 30 s timeout and report a kill as a kill
+- emit SessionStart context as one JSON envelope on the hook path
+- stop the test suite leaving detached qmd-refresh-run workers behind
+
 ## v10.0.0 — 2026-10-12
 
 ### Added
