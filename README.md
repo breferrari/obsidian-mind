@@ -206,6 +206,7 @@ The lifecycle hooks handle routing automatically:
 | 🚀 SessionStart | On startup/resume | QMD re-index + self-heal, inject North Star focus, active work, recent changes, tasks, file listing, vault-hygiene drift flags — held under a byte budget that fits Claude Code's hook output cap, ending with an injection-size meter |
 | 💬 UserPromptSubmit | Every message | Classifies content (decision, incident, win, 1:1, architecture, person, project update) and injects routing hints; also hands the agent the Stop report from the previous turn |
 | ✍️ PostToolUse | After writing `.md` | Validates frontmatter + wikilinks, blocks misplaced memory files, flags oversized notes (split, don't trim) and write-time topic clusters |
+| 🔎 PostToolUse | After a qmd search | When a result is a raw capture that was promoted, names the note that holds the current text |
 | 💾 PreCompact | Before context compaction | Backs up session transcript to `thinking/session-logs/` |
 | 🏁 Stop | After every response | Checklist + concrete drift findings (same hygiene scan as SessionStart), shown once per session and again only when they change: you see a short summary, one line per section, and the agent gets the full report with your next message and decides whether to act; hands drift to `om-tidy` |
 
@@ -558,7 +559,7 @@ templates/              Obsidian templates with YAML frontmatter
   agents/               10 subagents
   scripts/              Hook scripts + charcount.ts utility
   skills/               Obsidian + QMD skills, and the obsidian-mind mod
-  settings.json         5 hooks configuration
+  settings.json         hooks configuration
 
 .scripts/                Vault-level tooling — QMD bootstrap (run once on a fresh clone)
 

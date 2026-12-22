@@ -159,7 +159,7 @@ The `infrastructure[]` vs `user_content_roots[]` split is what makes `/om-vault-
 
 ## Lifecycle Hooks
 
-Five hooks run at different moments in a session. Each is a small Node script invoked via `--experimental-strip-types` (TypeScript executes directly, no build step).
+Hooks run at different moments in a session. Each is a small Node script invoked via `--experimental-strip-types` (TypeScript executes directly, no build step).
 
 ```mermaid
 sequenceDiagram
