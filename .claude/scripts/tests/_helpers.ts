@@ -29,6 +29,7 @@
  * index update or leaves a worker behind (#337).
  */
 
+import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -215,4 +216,11 @@ export async function waitFor(
 		if (Date.now() >= deadline) return;
 		await new Promise((r) => setTimeout(r, intervalMs));
 	}
+}
+
+/** Git in a test repository, independent of the developer's own config. Fails the test when git does. */
+export function testGit(cwd: string, ...args: string[]): string {
+	const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args], { cwd, encoding: "utf-8", windowsHide: true });
+	assert.equal(r.status, 0, r.stderr);
+	return r.stdout;
 }

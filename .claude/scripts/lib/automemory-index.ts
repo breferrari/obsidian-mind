@@ -72,18 +72,13 @@ function sharedPrefix(a: string, b: string): number {
  */
 export function holders(notes: readonly BrainNote[]): Map<string, string> {
 	const out = new Map<string, string>();
-	const heads = (n: BrainNote) => notes.filter((p) => n.name.startsWith(`${p.name} - `));
 	for (const n of [...notes].sort((a, b) => a.name.length - b.name.length || compare(a.name, b.name))) {
 		if (n.isIndex || n.pinned) continue;
-		const family = heads(n);
-		if (family.length === 0) continue;
-		let best: BrainNote | undefined;
-		for (const h of notes) {
-			if (h === n || out.has(h.name) || !h.links?.includes(n.name)) continue;
-			if (!h.isIndex && !family.includes(h)) continue;
-			const closer = best === undefined ? 1 : sharedPrefix(h.name, n.name) - sharedPrefix(best.name, n.name);
-			if (best === undefined || closer > 0 || (closer === 0 && compare(h.name, best.name) < 0)) best = h;
-		}
+		const isHead = (h: BrainNote): boolean => n.name.startsWith(`${h.name} - `);
+		if (!notes.some(isHead)) continue;
+		const [best] = notes
+			.filter((h) => h !== n && !out.has(h.name) && h.links?.includes(n.name) && (h.isIndex || isHead(h)))
+			.sort((a, b) => sharedPrefix(b.name, n.name) - sharedPrefix(a.name, n.name) || compare(a.name, b.name));
 		if (best !== undefined) out.set(n.name, best.name);
 	}
 	return out;
