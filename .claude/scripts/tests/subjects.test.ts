@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseHookContext } from "../lib/hook-io.ts";
+import { storeReinject } from "../lib/reinject.ts";
 import { collectSubjects, formatSubjects, loadNotes, matchSubjects, relatedNotes, userText, type Subject } from "../lib/subjects.ts";
 import { rmTemp, runScript } from "./_helpers.ts";
 
@@ -73,6 +74,18 @@ describe("matchSubjects", () => {
 		assert.deepEqual(named("Will Turner said no"), ["Will Turner"]);
 	});
 
+	test("a first name that is also a word is found past a sentence that opens with the word", () => {
+		assert.deepEqual(named("Will it ship? I asked Will about it"), ["Will Turner"]);
+	});
+
+	test("other spaced scripts keep their word boundary, and Thai needs none", () => {
+		const person = (name: string): Subject => ({ kind: "person", name, path: `${name}.md`, folder: null, otherNames: [] });
+		const people = ["علي", "राम", "דן", "สมชาย"].map(person);
+		const hits = (text: string): string[] => matchSubjects(text, people).map((s) => s.name);
+		assert.deepEqual(["سلام عليهم", "रामायण पढ़ी", "דניאל כתב"].flatMap(hits), []);
+		assert.deepEqual(["قال علي نعم", "राम ने कहा", "דן כתב", "คุยกับสมชายแล้ว"].flatMap(hits), ["علي", "राम", "דן", "สมชาย"]);
+	});
+
 	test("a one-word project or team name needs its case; a distinctive one does not", () => {
 		assert.deepEqual(named("search the payments folder"), []);
 		assert.deepEqual(named("is Search done? ask Payments"), ["Search", "Payments"]);
@@ -98,6 +111,14 @@ describe("matchSubjects", () => {
 });
 
 describe("relatedNotes", () => {
+	test("a link counts in every form Obsidian resolves, and not inside code", () => {
+		const note = (content: string) => ({ path: "work/x.md", name: "x", content, date: "2026-01-01" });
+		for (const link of ["[[Sarah Chen#Notes]]", "[[org/people/Sarah Chen]]", "| [[Sarah Chen\\|her]] |", "[[sarah chen]]"]) {
+			assert.equal(relatedNotes(by("Sarah Chen"), [note(link)]).length, 1, link);
+		}
+		for (const text of ["Sarah Chen", "`[[Sarah Chen]]`", "[[Sarah Chen Notes]]"]) assert.equal(relatedNotes(by("Sarah Chen"), [note(text)]).length, 0, text);
+	});
+
 	test("a person's newest 1:1s first, then notes that link to them", () => {
 		assert.deepEqual(relatedNotes(by("Dana Ruiz"), loadNotes(root)).map((n) => n.path), [
 			"work/1-1/Dana Ruiz 2026-01-12.md",
@@ -141,6 +162,7 @@ describe("the hooks", () => {
 				assert.equal(code, 0);
 				return stdout === "" ? "" : parseHookContext(stdout, "UserPromptSubmit");
 			},
+			compress: (): void => storeReinject(env.STOP_HANDOFF_DIR, "s", "context"),
 			start: (extra: object): void => {
 				assert.equal(runScript(join(SCRIPTS, "session-start.ts"), { session_id: "s", ...extra }, env).code, 0);
 			},
@@ -154,6 +176,13 @@ describe("the hooks", () => {
 		const next = s.say("Dana and the auth refactor");
 		assert.match(next, /Auth Refactor/);
 		assert.doesNotMatch(next, /Dana/);
+	});
+
+	test("a subject past the first few is only listed, and gets its notes the next time it is named", () => {
+		const s = session();
+		assert.match(s.say("Dana, Will Turner, Jo Park, 田中太郎 and the auth refactor"), /also named: Auth Refactor/);
+		assert.match(s.say("so, the auth refactor"), /`work\/active\/Auth Refactor\.md`/);
+		assert.equal(s.say("the auth refactor with Dana"), "");
 	});
 
 	test("the routing hints still come, beside the notes", () => {
@@ -170,6 +199,16 @@ describe("the hooks", () => {
 			assert.equal(s.say("how is Dana?"), "");
 			s.start({ source: "compact", ...extra });
 			assert.match(s.say("how is Dana?"), /Dana Ruiz/);
+		}
+	});
+
+	test("a compression with no compact event forgets too, whichever hook takes the context first", () => {
+		for (const resumed of [true, false]) {
+			const s = session();
+			s.say("how is Dana?");
+			s.compress();
+			if (resumed) s.start({ source: "resume" });
+			assert.match(s.say("how is Dana?"), /Dana Ruiz\.md/, String(resumed));
 		}
 	});
 });

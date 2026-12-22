@@ -170,6 +170,8 @@ const delivering = omMod === "deliver";
 // the stored context consumes it, so after the stand-down, which injects nothing.
 const compressed =
 	typeof hookInput?.session_id === "string" && hookInput.session_id !== "" && takeReinject(HANDOFF_DIR, hookInput.session_id) !== null;
+// Taking it here leaves classify-message.ts nothing to take, so its forget would not run.
+if (compressed) forget(HINT_STATE_PATH, hookInput?.session_id as string, SUBJECT_KEY);
 const mode = delivering || compressed ? "full" : injectionMode(hookInput?.source);
 
 process.chdir(cwd);

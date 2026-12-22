@@ -150,6 +150,9 @@ function saveHintState(path: string, state: HintState, now: Date): void {
 	}
 }
 
+/** The names this session has not seen yet, without recording them. */
+export const peekUnseen = (path: string, sessionId: string, names: readonly string[]): string[] => unseen(loadHintState(path), sessionId, names);
+
 /**
  * The names this session has not seen yet, now recorded as seen. Each name
  * is returned once per session; a missing or unreadable state file returns

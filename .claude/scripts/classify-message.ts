@@ -6,15 +6,16 @@
  * signal patterns (see lib/signals.ts), and emits a hookSpecificOutput
  * envelope on stdout with one hint per matched signal. Names the notes the
  * vault has on each person, team or active project the prompt mentions
- * (lib/subjects.ts, #430). Also hands the agent the previous turn's Stop report when one is waiting (lib/stop-handoff.ts).
+ * (lib/subjects.ts, #430). Also hands the agent the previous turn's Stop
+ * report when one is waiting (lib/stop-handoff.ts).
  * Exits 0 silently on malformed input, or when there is nothing to say.
  */
 
 import { debug, readStdinJson, writeHookOutput } from "./lib/hook-io.ts";
 import { classify } from "./lib/matcher.ts";
-import { claimUnseen, forget, HINT_STATE_PATH, SUBJECT_KEY } from "./lib/hint-state.ts";
+import { claimUnseen, forget, HINT_STATE_PATH, peekUnseen, SUBJECT_KEY } from "./lib/hint-state.ts";
 import { resolveProjectDir } from "./lib/project-dir.ts";
-import { collectSubjects, formatSubjects, loadNotes, matchSubjects, userText } from "./lib/subjects.ts";
+import { collectSubjects, formatSubjects, loadNotes, matchSubjects, MAX_SUBJECTS, userText } from "./lib/subjects.ts";
 import { HANDOFF_DIR, takeHandoff } from "./lib/stop-handoff.ts";
 import { takeReinject } from "./lib/reinject.ts";
 
@@ -59,15 +60,23 @@ const reinjected = sessionId !== null ? takeReinject(HANDOFF_DIR, sessionId) : n
 // subject is forgotten here; session-start.ts does it for the others.
 if (sessionId !== null && reinjected !== null) forget(HINT_STATE_PATH, sessionId, SUBJECT_KEY);
 
-/** The notes to read on what the prompt names, each subject once per session. */
+/**
+ * The notes to read on what the prompt names, each subject once per session.
+ * One past MAX_SUBJECTS is listed without its notes, so it is not claimed: the
+ * next message that names it gets them.
+ */
 function subjectLookup(text: string): string | null {
+	if (text === "") return null;
 	const root = resolveProjectDir(process.cwd());
 	const named = matchSubjects(text, collectSubjects(root));
 	if (named.length === 0) return null;
 	const keyOf = (s: (typeof named)[number]): string => `${SUBJECT_KEY}${s.path ?? s.folder}`;
-	const fresh = sessionId === null ? null : new Set(claimUnseen(HINT_STATE_PATH, sessionId, named.map(keyOf)));
-	const shown = fresh === null ? named : named.filter((s) => fresh.has(keyOf(s)));
-	return shown.length > 0 ? formatSubjects(shown, loadNotes(root)) : null;
+	const keys = named.map(keyOf);
+	const fresh = sessionId === null ? keys : peekUnseen(HINT_STATE_PATH, sessionId, keys);
+	const shown = named.filter((s) => fresh.includes(keyOf(s)));
+	if (shown.length === 0) return null;
+	if (sessionId !== null) claimUnseen(HINT_STATE_PATH, sessionId, shown.slice(0, MAX_SUBJECTS).map(keyOf));
+	return formatSubjects(shown, loadNotes(root));
 }
 
 const parts: string[] = [];

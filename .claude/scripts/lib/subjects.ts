@@ -10,10 +10,11 @@
 
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { escapeRegex } from "./regex.ts";
 import { extractFrontmatterField } from "./session-start.ts";
-import { extractAliases } from "./wikilinks.ts";
+import { extractAliases, extractWikilinkTargets } from "./wikilinks.ts";
 
-export type SubjectKind = "person" | "team" | "project";
+type SubjectKind = "person" | "team" | "project";
 
 export type Subject = {
 	readonly kind: SubjectKind;
@@ -31,6 +32,9 @@ export type Note = { readonly path: string; readonly name: string; readonly cont
 /** At most this many subjects are described for one message; the rest are only listed. */
 export const MAX_SUBJECTS = 4;
 
+/** How many of its newest notes each one gets. */
+const MAX_RELATED = 3;
+
 /** Where a subject's dated notes live. */
 const NOTE_ROOTS = ["work", "org", "perf"] as const;
 const INDEX_NAMES = new Set(["index", "readme"]);
@@ -41,7 +45,7 @@ const WORD_NAMES = new Set(
 );
 
 /** Scripts written without spaces between words, or (Korean) with particles attached to them. */
-const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
 
 const markdownIn = (root: string, dir: string): { readonly files: string[]; readonly dirs: string[] } => {
 	try {
@@ -85,7 +89,7 @@ export function collectSubjects(root: string): Subject[] {
 		...active.dirs.map((dir): Subject => {
 			const name = nameOf(dir);
 			const own = markdownIn(root, dir).files.find((p) => nameOf(p) === name || nameOf(p).toLowerCase() === "readme") ?? null;
-			return { kind: "project", name, path: own, folder: `${dir}/`, otherNames: own === null ? [] : extractAliases(read(root, own)) };
+			return { ...(own === null ? { kind: "project", path: null, otherNames: [] } : subject("project", own)), name, folder: `${dir}/` };
 		}),
 	];
 }
@@ -98,20 +102,20 @@ function shortNames(name: string): string[] {
 	return short.filter((s) => s.length >= 2);
 }
 
+/** A character that continues a word. Not the unspaced scripts: a Latin name beside one still ends there ("Sarahさん"). */
+const WORD_CHAR = `(?!${UNSPACED.source})[\\p{L}\\p{M}\\p{N}_-]`;
+
 /**
- * Where `name` stands as a word of its own in `text`, or -1. A side that ends
- * in an unspaced script needs no boundary there.
+ * Where `name` stands as a word of its own in `text`, every time. A side that
+ * ends in an unspaced script needs no boundary there.
  */
-export function indexOfName(text: string, name: string, matchCase: boolean): number {
+function positionsOf(text: string, name: string, matchCase: boolean): number[] {
 	// Building the pattern is the slow part, and most names are not in the text at all.
-	if (!text.toLowerCase().includes(name.toLowerCase())) return -1;
-	const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+	if (!text.toLowerCase().includes(name.toLowerCase())) return [];
 	const chars = [...name];
-	const before = UNSPACED.test(chars[0] ?? "") ? "" : "(?<![\\p{L}\\p{N}_-])";
-	const after = UNSPACED.test(chars.at(-1) ?? "") ? "" : "(?![\\p{L}\\p{N}_-])";
-	// Latin letters beside an unspaced script are a boundary too: "Sarahさん".
-	const loose = (side: string): string => side.replace("\\p{L}", "\\p{Script=Latin}\\p{Script=Cyrillic}\\p{Script=Greek}");
-	return text.search(new RegExp(`${loose(before)}${escaped}${loose(after)}`, matchCase ? "u" : "iu"));
+	const before = UNSPACED.test(chars[0] ?? "") ? "" : `(?<!${WORD_CHAR})`;
+	const after = UNSPACED.test(chars.at(-1) ?? "") ? "" : `(?!${WORD_CHAR})`;
+	return [...text.matchAll(new RegExp(`${before}${escapeRegex(name)}${after}`, matchCase ? "gu" : "giu"))].map((m) => m.index);
 }
 
 /** Whether `at` opens a sentence or a line, where an ordinary word is capitalised too. */
@@ -123,8 +127,8 @@ function find(text: string, kind: SubjectKind, name: string): number {
 	// a project or team ("Search"), and for a person only when it is a word.
 	const oneWord = !/[\s\p{N}_-]|\p{Ll}\p{Lu}/u.test(name);
 	const isWord = kind === "person" && WORD_NAMES.has(name.toLowerCase());
-	const at = indexOfName(text, name, name.length <= 3 || isWord || (oneWord && kind !== "person"));
-	return isWord && at >= 0 && opensSentence(text, at) ? -1 : at;
+	const at = positionsOf(text, name, name.length <= 3 || isWord || (oneWord && kind !== "person"));
+	return at.find((i) => !isWord || !opensSentence(text, i)) ?? -1;
 }
 
 /**
@@ -147,7 +151,7 @@ export function matchSubjects(text: string, subjects: readonly Subject[]): Subje
 /** The notes a subject's newest ones are picked from. Read only once something is named. */
 export function loadNotes(root: string): Note[] {
 	return NOTE_ROOTS.flatMap((dir) => walk(root, dir)).map((path) => {
-		const content = read(root, path);
+		const content = read(root, path).normalize("NFC");
 		const name = nameOf(path);
 		const day = /\d{4}-\d{2}-\d{2}/;
 		return { path, name, content, date: day.exec(name)?.[0] ?? day.exec(extractFrontmatterField(content, "date") ?? "")?.[0] ?? "" };
@@ -158,13 +162,15 @@ export function loadNotes(root: string): Note[] {
  * The newest dated notes about a subject, its own left out: first those in its
  * folder or with its full name in the title (a 1:1), then those that link to it.
  */
-export function relatedNotes(s: Subject, notes: readonly Note[], limit = 3): Note[] {
-	const about = (n: Note): boolean => (s.folder !== null && n.path.startsWith(s.folder)) || indexOfName(n.name, s.name, false) >= 0;
-	const links = (n: Note): boolean => n.content.includes(`[[${s.name}]]`) || n.content.includes(`[[${s.name}|`);
+export function relatedNotes(s: Subject, notes: readonly Note[]): Note[] {
+	const about = (n: Note): boolean => (s.folder !== null && n.path.startsWith(s.folder)) || positionsOf(n.name, s.name, false).length > 0;
+	const key = s.name.toLowerCase();
+	// The plain search first: it is cheap, and most notes do not hold the name.
+	const links = (n: Note): boolean => n.content.toLowerCase().includes(key) && extractWikilinkTargets(n.content).some((t) => nameOf(t).toLowerCase() === key);
 	const newest = (list: readonly Note[]): Note[] =>
 		[...list].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.path < b.path ? -1 : 1));
 	const dated = notes.filter((n) => n.date !== "" && n.path !== s.path);
-	return [...newest(dated.filter(about)), ...newest(dated.filter((n) => !about(n) && links(n)))].slice(0, limit);
+	return [...newest(dated.filter(about)), ...newest(dated.filter((n) => !about(n) && links(n)))].slice(0, MAX_RELATED);
 }
 
 /** What the agent is told, or null when nothing is named. */
