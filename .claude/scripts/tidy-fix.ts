@@ -62,9 +62,7 @@ import {
 	scanActiveHygiene,
 	walkMarkdown,
 } from "./lib/active-hygiene.ts";
-import { generateMemoryIndex } from "./lib/automemory-index.ts";
-import { collectBrainNotes } from "./generate-memory-index.ts";
-import { deriveMemoryDir } from "./lib/memory-refresh.ts";
+import { collectBrainNotes, deriveMemoryDir, refreshMemoryIndex } from "./lib/memory-refresh.ts";
 import { resolveProjectDir } from "./lib/project-dir.ts";
 
 const ACTIVE_REL = "work/active";
@@ -245,24 +243,13 @@ function fixMisplacedMemory(
 		// THEN remove the verified strays — hegu-1's sequence from #81.
 		// Removal is GATED on successful regeneration: if the index step
 		// fails, the strays stay (copies remain in brain/ for inspection).
-		let indexOk = false;
-		try {
-			const notes = collectBrainNotes(vaultRoot);
-			if (notes !== null) {
-				writeFileSync(join(memDir, "MEMORY.md"), generateMemoryIndex(notes));
-				report.notes.push("  MEMORY.md regenerated");
-				indexOk = true;
-			} else {
-				report.notes.push(
-					"  index NOT regenerated (brain/ unreadable) — strays left in place",
-				);
-			}
-		} catch {
-			report.notes.push(
-				"  index regeneration failed — strays left in place",
-			);
+		const problem = collectBrainNotes(vaultRoot) === null ? { kind: "unreadable", text: "brain/ unreadable" } : refreshMemoryIndex(vaultRoot);
+		if (problem !== null && problem.kind !== "over-budget") {
+			report.notes.push(`  index NOT regenerated (${problem.text}) — strays left in place`);
+			return;
 		}
-		if (!indexOk) return;
+		report.notes.push("  MEMORY.md regenerated");
+		if (problem !== null) report.notes.push(`  ${problem.text}`);
 		for (const stray of entries) {
 			const target = join(vaultRoot, "brain", stray);
 			if (!existsSync(target)) continue; // refused or verify-failed

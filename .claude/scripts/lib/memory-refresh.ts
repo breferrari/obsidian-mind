@@ -5,15 +5,19 @@
  *
  * Only an index this template generated is rewritten. A MEMORY.md that starts
  * any other way holds something written by hand or by Claude Code itself, and
- * replacing it would lose it: it is reported and left alone.
+ * replacing it would lose it: it is reported and left alone. The one exception
+ * is the starter file earlier releases told users to copy there, unedited.
  */
 
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { collectBrainNotes } from "../generate-memory-index.ts";
 import { writeFileAtomic } from "./atomic-write.ts";
-import { GENERATED_PREFIX, generateMemoryIndex, overBudgetMessage } from "./automemory-index.ts";
+import { type BrainNote, GENERATED_PREFIX, generateMemoryIndex, overBudgetMessage } from "./automemory-index.ts";
+import { readFrontmatterKeys } from "./frontmatter.ts";
+import { extractFrontmatterField, isMarkdownFilename } from "./session-start.ts";
+import { extractWikilinkTargets } from "./wikilinks.ts";
 
 /**
  * Claude Code's project folder name: every character that is not a letter,
@@ -50,6 +54,51 @@ export function deriveMemoryDir(vaultRoot: string): string {
 	return dirs.find((d) => existsSync(d)) ?? (dirs[0] as string);
 }
 
+/** Whether the frontmatter tags include `index` or `moc`. */
+function hasIndexTag(content: string): boolean {
+	const fm = /^---\r?\n([\s\S]*?)\r?\n---/.exec(content)?.[1] ?? "";
+	return readFrontmatterKeys(fm).tags.some((t) => t === "index" || t === "moc");
+}
+
+/**
+ * Collect brain/ notes (name, description, place in the tree) for index
+ * generation, or null when brain/ is missing.
+ */
+export function collectBrainNotes(root: string): BrainNote[] | null {
+	let entries: string[] = [];
+	try {
+		entries = readdirSync(join(root, "brain")).filter((n) =>
+			isMarkdownFilename(n),
+		);
+	} catch {
+		return null;
+	}
+	return entries.map((f) => {
+		const name = f.replace(/\.md$/i, "");
+		try {
+			const content = readFileSync(join(root, "brain", f), "utf-8");
+			return {
+				name,
+				description: extractFrontmatterField(content, "description"),
+				isIndex: hasIndexTag(content),
+				pinned: extractFrontmatterField(content, "pinned") === "true",
+				links: extractWikilinkTargets(content).map((t) => t.replace(/^brain\//, "").replace(/\.md$/i, "")),
+			};
+		} catch {
+			return { name, description: null }; // unreadable → listed, no description
+		}
+	});
+}
+
+/** `.claude/memory-template.md` as shipped up to v10.0.0, whose setup steps had users copy it to MEMORY.md. */
+const COPIED_TEMPLATE_SHA256 = "59a9ca283aee6faf8529a0b43bceca393a838fa881e36265d6016add02b8d4ee";
+
+/** Whether a MEMORY.md holds nothing of the user's: empty, generated, or the starter file unedited. */
+const isReplaceable = (current: string): boolean =>
+	current.trim() === "" ||
+	current.startsWith(GENERATED_PREFIX) ||
+	createHash("sha256").update(`${current.replaceAll("\r", "").trimEnd()}\n`).digest("hex") === COPIED_TEMPLATE_SHA256;
+
 /** What is wrong with MEMORY.md. `kind` identifies it; the text carries sizes that change from turn to turn. */
 export type MemoryIndexProblem = {
 	readonly kind: "not-generated" | "over-budget" | "write-failed";
@@ -72,7 +121,7 @@ export function refreshMemoryIndex(vaultRoot: string): MemoryIndexProblem | null
 	const target = join(dir, "MEMORY.md");
 	try {
 		const current = existsSync(target) ? readFileSync(target, "utf-8") : "";
-		if (current.trim() !== "" && !current.startsWith(GENERATED_PREFIX)) {
+		if (!isReplaceable(current)) {
 			return {
 				kind: "not-generated",
 				claim: "MEMORY.md is not the generated index",
