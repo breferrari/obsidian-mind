@@ -15,6 +15,7 @@ The hook scripts in `.claude/scripts/` are agent-agnostic TypeScript and shell, 
 | `session-start.ts` | Inject vault context at startup; regenerate Claude Code's MEMORY.md where one exists; under Gemini, a session whose compressed context is still waiting gets it here, in full (#357) | SessionStart | SessionStart | SessionStart |
 | `classify-message.ts` | Classify messages, inject routing hints, hand over the last Stop report (Claude Code and Codex: Gemini's checklist runs on SessionEnd and saves none); under Gemini, re-inject the session context on the first prompt after a compression | UserPromptSubmit | UserPromptSubmit | BeforeAgent |
 | `validate-write.ts` | Validate frontmatter and wikilinks | PostToolUse | PostToolUse | AfterTool |
+| `qmd-promoted.ts` | For a qmd result that is a promoted raw capture, name the note that holds the current text | PostToolUse (`mcp__qmd__query`) | — | — |
 | `pre-compact.ts` | Back up transcript before compaction; under Gemini, which fires no SessionStart after compressing (read in gemini-cli's source, not observed), also store the session context for re-injection (#357) | PreCompact | — | PreCompress |
 | `stop-checklist.ts` | Wrap-up checklist and vault-hygiene drift findings, notes an uncommitted change broke, however it was made, and the same MEMORY.md regeneration (Claude Code and Codex: per response, deduped; Gemini: once, at shutdown) | Stop | Stop | SessionEnd |
 

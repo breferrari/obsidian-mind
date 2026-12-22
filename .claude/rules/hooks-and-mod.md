@@ -4,7 +4,7 @@ Claude-only: Claude Code loads this file beside `AGENTS.md` and the shared files
 
 | Folder | Purpose | Key Files |
 |--------|---------|-----------|
-| `.claude/scripts/` | Hook scripts + the MCP server | `session-start.ts`, `classify-message.ts`, `validate-write.ts`, `pre-compact.ts`, `stop-checklist.ts`, `charcount.ts`, `om-mcp.mjs` (see `.claude/rules/vault-from-another-repo.md`) |
+| `.claude/scripts/` | Hook scripts + the MCP server | `session-start.ts`, `classify-message.ts`, `validate-write.ts`, `qmd-promoted.ts`, `pre-compact.ts`, `stop-checklist.ts`, `charcount.ts`, `om-mcp.mjs` (see `.claude/rules/vault-from-another-repo.md`) |
 
 ## Hooks
 
@@ -15,6 +15,7 @@ The lifecycle hooks in `.claude/settings.json`:
 | SessionStart | On startup/resume | QMD re-index + self-heal, regenerate Claude Code's MEMORY.md from `brain/`, inject North Star, active work, recent changes, tasks, file listing (folders past a note-count threshold collapse to one line), vault-hygiene drift flags (completed-not-archived, ungrouped clusters, 25KB oversize, stale open loops, meetings-inbox pressure); with `"vault_sync_check": true` in the manifest, says when the checkout is behind its remote or holds day-old work the remote does not have; the whole injection is held under a byte budget that fits Claude Code's 10,000-character hook output cap — over it, low-priority sections degrade to pointers and the closing injection-size meter names each one it dropped |
 | UserPromptSubmit | Every message | Classifies content (decision, incident, win, 1:1, architecture, person, project update) and injects routing hints; also hands the agent a Stop report saved since the last prompt |
 | PostToolUse | After writing `.md` | Validates frontmatter + wikilinks, blocks misplaced memory files, flags notes crossing the 25KB organization threshold (split, don't trim) and write-time topic clusters |
+| PostToolUse | After `mcp__qmd__query` | When a result is a raw capture that was promoted, names the note that holds the current text |
 | PreCompact | Before context compaction | Backs up session transcript to `thinking/session-logs/` |
 | Stop | After every response | Regenerates Claude Code's MEMORY.md when `brain/` changed. Checklist + concrete vault-hygiene drift findings (same scan as SessionStart), and the notes an uncommitted change broke, however it was made, shown once per session and again only when the findings change; hands drift to `om-tidy`. A Stop `systemMessage` reaches only the user, and every Stop output that reaches the agent is also printed in full for the user. So a changed report shows the user a one-line-per-section summary and saves the full report for the next prompt, where the UserPromptSubmit hook hands it to the agent unseen; the agent deals with the user's message first, then acts, asks, or leaves it. If the report cannot be saved, it goes out as Stop feedback instead. SessionEnd and a Stop without a session id show the full report. Also triggers the debounced QMD refresh. For thorough review, use `/om-wrap-up` instead. |
 
