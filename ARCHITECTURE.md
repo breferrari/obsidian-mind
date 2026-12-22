@@ -123,6 +123,7 @@ The hook scripts, subagent prompts, command definitions, and vault conventions a
 | What frontmatter is required for each note type? | `frontmatter_required{}` |
 | Which notes does the `om` server serve, and where do memories live? | `mcp_exposed_roots[]`, `mcp_never_expose[]`, `memory_root`, `mcp_inbox` |
 | How much context may the eager layer spend? | `eager_layer_budget_bytes` (as hook output, held under the 10,000-char hook cap), `eager_layer_instruction_budget_bytes` (when the mod delivers it as an instruction file), `listing_collapse_threshold` |
+| Does a session check that this checkout has the latest notes? | `vault_sync_check` (`true` fetches at session start and reports; off by default, and never for a vault whose remote is the template itself) |
 | Which model does a `reason` spawn run on? | `reason.model` — unset means the user's own CLI default |
 
 The `qmd_index` field is the most load-bearing. **Five independent callers** read it, and they fail *silently* when they disagree — one writes to a store another never reads, which surfaces only as "0 documents" or as an empty search:
