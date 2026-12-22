@@ -21,7 +21,7 @@ import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 
 import { assertNotKilled, rmTemp, SCRIPT_TIMEOUT_MS } from "./_helpers.ts";
-import { projectSlug } from "../tidy-fix.ts";
+import { projectSlug } from "../lib/memory-refresh.ts";
 
 const SCRIPT = resolve(
 	dirname(fileURLToPath(import.meta.url)),

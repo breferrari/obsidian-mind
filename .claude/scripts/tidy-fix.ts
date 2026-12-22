@@ -45,12 +45,10 @@ import {
 	mkdirSync,
 	readdirSync,
 	readFileSync,
-	realpathSync,
 	renameSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
-import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { isMainModule } from "./lib/main-guard.ts";
 import {
@@ -66,6 +64,7 @@ import {
 } from "./lib/active-hygiene.ts";
 import { generateMemoryIndex } from "./lib/automemory-index.ts";
 import { collectBrainNotes } from "./generate-memory-index.ts";
+import { deriveMemoryDir } from "./lib/memory-refresh.ts";
 import { resolveProjectDir } from "./lib/project-dir.ts";
 
 const ACTIVE_REL = "work/active";
@@ -92,41 +91,6 @@ function recordFix(
 	if (!apply) report.fixed.push(line);
 	else if (act()) report.fixed.push(line);
 	else report.failed.push(line);
-}
-
-/**
- * Claude Code's project folder name: every character that is not a letter,
- * a digit or `-` becomes `-`, case kept, on every platform. Observed:
- * `C:\Dev\site.com-next` → `C--Dev-site-com-next`, a path with spaces →
- * dashes, `C:\` → `C--`, `/home/a/vault` → `-home-a-vault`. The same rule as
- * `.github/scripts/delivery-gate.ts:sessionDirs`.
- */
-export function projectSlug(path: string): string {
-	return path.replace(/[^A-Za-z0-9-]/g, "-");
-}
-
-/**
- * The auto-memory folder for this vault. Claude Code may slug the path as
- * given or as resolved (macOS's /var is /private/var), so both are tried and
- * the first that exists wins; neither existing means no memory here.
- */
-function deriveMemoryDir(vaultRoot: string): string {
-	const override = process.env["TIDY_FIX_MEMORY_DIR"];
-	if (override) return override;
-	const projects = join(
-		process.env["CLAUDE_CONFIG_DIR"] ?? join(homedir(), ".claude"),
-		"projects",
-	);
-	let real = vaultRoot;
-	try {
-		real = realpathSync(vaultRoot);
-	} catch {
-		/* keep the path as given */
-	}
-	const dirs = [...new Set([vaultRoot, real].map(projectSlug))].map((slug) =>
-		join(projects, slug, "memory"),
-	);
-	return dirs.find((d) => existsSync(d)) ?? (dirs[0] as string);
 }
 
 /** git mv with a plain-rename fallback (still zero-loss; noted in output). */
