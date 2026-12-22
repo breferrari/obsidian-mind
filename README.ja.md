@@ -449,7 +449,7 @@ templates/              YAMLフロントマター付きObsidianテンプレー�
   agents/               9個のサブエージェント
   scripts/              フックスクリプト + charcount.tsユーティリティ
   skills/               Obsidian + QMDスキル、obsidian-mind mod
-  settings.json         つのフック設定
+  settings.json         フック設定
 
 .scripts/                ボールトレベルのツール — QMDブートストラップ（新規クローン時に一度実行）
 
