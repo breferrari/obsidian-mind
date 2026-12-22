@@ -6,13 +6,13 @@
 
 import { test, describe, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { formatInvalidNotes, invalidChangedNotes } from "../lib/changed-notes.ts";
-import { rmTemp, runScript } from "./_helpers.ts";
+import { gitIn } from "../lib/git.ts";
+import { rmTemp, runScript, testGit } from "./_helpers.ts";
 
 const STOP = resolve(dirname(fileURLToPath(import.meta.url)), "../stop-checklist.ts");
 const VALID = '---\ndate: 2026-01-01\ndescription: "ok"\ntags:\n  - brain\n---\n\nSee [[Gotchas]].\n';
@@ -24,10 +24,7 @@ const write = (rel: string, content: string): void => {
 	mkdirSync(dirname(join(root, rel)), { recursive: true });
 	writeFileSync(join(root, rel), content);
 };
-const git = (...args: string[]): void => {
-	const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: root, encoding: "utf-8", windowsHide: true });
-	assert.equal(r.status, 0, r.stderr);
-};
+const git = (...args: string[]): string => testGit(root, ...args);
 const commit = (): void => {
 	git("add", "-A");
 	git("commit", "-qm", "c");
@@ -70,6 +67,25 @@ describe("invalidChangedNotes", () => {
 		write("brain/Ünïcode.md", `${noDate}\nOne more line.\n`);
 		write("brain/Worse.md", noDate.replace('description: "ok"\n', ""));
 		assert.deepEqual(invalid(), ["brain/Worse.md"]);
+	});
+
+	test("moving a note that was already broken is not breaking it, however it was moved", () => {
+		for (const f of ["Staged", "Plain", "Renamed"]) write(`work/active/${f}.md`, `${BROKEN}\nBody of ${f}, long enough to be recognised.\n`);
+		commit();
+		mkdirSync(join(root, "work/archive"), { recursive: true });
+		git("mv", "work/active/Staged.md", "work/archive/Staged.md");
+		git("mv", "work/active/Renamed.md", "work/archive/New name.md");
+		renameSync(join(root, "work/active/Plain.md"), join(root, "work/archive/Plain.md"));
+		assert.deepEqual(invalid(), []);
+		write("brain/Other.md", BROKEN);
+		assert.deepEqual(invalid(), ["brain/Other.md"]);
+	});
+
+	test("a partial repair is not a break", () => {
+		write("brain/Bare.md", BROKEN);
+		commit();
+		write("brain/Bare.md", VALID.replace("date: 2026-01-01\n", ""));
+		assert.deepEqual(invalid(), []);
 	});
 
 	test("deleted notes, staged or not, break nothing", () => {
@@ -119,6 +135,18 @@ describe("invalidChangedNotes", () => {
 		git("add", "brain/Staged.md");
 		write("brain/New.md", BROKEN);
 		assert.deepEqual(invalid(), ["brain/New.md", "brain/Staged.md"]);
+	});
+
+	test("when git cannot read the committed text, nothing is called broken", () => {
+		write("brain/Old.md", BROKEN);
+		commit();
+		write("brain/Old.md", `${BROKEN}\nMore.\n`);
+		const real = gitIn(root, 5_000);
+		assert.deepEqual(invalidChangedNotes(root, null, "memories", (args, call) => (args[0] === "cat-file" ? null : real(args, call))), []);
+	});
+
+	test("a spent budget answers null, not an empty list", () => {
+		assert.equal(gitIn(root, 0)(["status"]), null);
 	});
 
 	test("not a git repository: no list, no findings", () => {
