@@ -16,6 +16,7 @@
   "eager_layer_budget_bytes": 9000,
   "eager_layer_instruction_budget_bytes": 20000,
   "listing_collapse_threshold": 12,
+  "vault_sync_check": false,
   "memory_root": "memories",
   "mcp_exposed_roots": [],
   "mcp_never_expose": [],
