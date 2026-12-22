@@ -197,6 +197,7 @@ QMD는 **세 개의 작은 모델을 로컬에서** 실행하므로, 설정할 A
 | 🚀 SessionStart | 시작/재개 시 | QMD 재인덱싱＋셀프힐, North Star 포커스·활성 작업·최근 변경사항·작업·파일 목록·볼트 위생 플래그 주입 — 전체는 Claude Code의 훅 출력 상한에 맞는 바이트 예산으로 제한되고, 마지막 줄은 주입 크기 미터 |
 | 💬 UserPromptSubmit | 매 메시지마다 | 콘텐츠 분류(의사결정, 인시던트, 성과, 1:1, 아키텍처, 인물, 프로젝트 업데이트) 및 라우팅 힌트 주입. 이전 턴의 Stop 보고서도 에이전트에게 전달 |
 | ✍️ PostToolUse | `.md` 작성 후 | 프론트매터＋위키링크 검증, 잘못 배치된 메모리 파일 차단, 비대 노트(줄이지 말고 분할)와 작성 시점 토픽 클러스터 플래그 |
+| 🔎 PostToolUse | qmd 검색 후 | 결과가 이미 승격된 원본 캡처이면 현재 내용이 있는 노트를 알려줌 |
 | 💾 PreCompact | 컨텍스트 압축 전 | 세션 트랜스크립트를 `thinking/session-logs/`에 백업 |
 | 🏁 Stop | 각 응답 종료 시 | 체크리스트＋구체적인 드리프트 발견 (SessionStart와 동일한 위생 스캔). 세션당 한 번, 내용이 바뀔 때만 다시 표시. 사용자에게는 섹션별 한 줄 요약이, 에이전트에게는 다음 메시지와 함께 전체 보고서가 전달되며 조치 여부는 에이전트가 판단. 조치는 `om-tidy`로 |
 
@@ -448,7 +449,7 @@ templates/              YAML 프론트매터가 포함된 Obsidian 템플릿
   agents/               9개 서브에이전트
   scripts/              훅 스크립트 + charcount.ts 유틸리티
   skills/               Obsidian + QMD 스킬, obsidian-mind mod
-  settings.json         5개 훅 설정
+  settings.json         훅 설정
 
 .scripts/                볼트 수준 도구 — QMD 부트스트랩 (새 클론에서 한 번 실행)
 
