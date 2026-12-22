@@ -103,6 +103,8 @@ function shortNames(name: string): string[] {
  * in an unspaced script needs no boundary there.
  */
 export function indexOfName(text: string, name: string, matchCase: boolean): number {
+	// Building the pattern is the slow part, and most names are not in the text at all.
+	if (!text.toLowerCase().includes(name.toLowerCase())) return -1;
 	const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 	const chars = [...name];
 	const before = UNSPACED.test(chars[0] ?? "") ? "" : "(?<![\\p{L}\\p{N}_-])";
