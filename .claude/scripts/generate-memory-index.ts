@@ -8,47 +8,18 @@
  *   node --experimental-strip-types .claude/scripts/generate-memory-index.ts \
  *     > ~/.claude/projects/<slug>/memory/MEMORY.md
  *
+ * The session-start and Stop hooks do this themselves (lib/memory-refresh.ts);
+ * by hand it is for a MEMORY.md the hooks leave alone. An index too large to
+ * load is still written, with the reason on stderr and exit code 1.
+ *
  * Run from anywhere inside the vault: the root is found by walking up to
  * vault-manifest.json (lib/project-dir.ts), from CLAUDE_PROJECT_DIR when set.
  */
 
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 import { isMainModule } from "./lib/main-guard.ts";
-import {
-	extractFrontmatterField,
-	isMarkdownFilename,
-} from "./lib/session-start.ts";
-import { generateMemoryIndex, type BrainNote } from "./lib/automemory-index.ts";
+import { generateMemoryIndex, overBudgetMessage } from "./lib/automemory-index.ts";
+import { collectBrainNotes } from "./lib/memory-refresh.ts";
 import { resolveProjectDir } from "./lib/project-dir.ts";
-
-/**
- * Collect brain/ notes (name + description) for index generation. Exported
- * so the tidy-fix consumer regenerates the index from the same walk.
- * Returns null when brain/ is missing.
- */
-export function collectBrainNotes(root: string): BrainNote[] | null {
-	let entries: string[] = [];
-	try {
-		entries = readdirSync(join(root, "brain")).filter((n) =>
-			isMarkdownFilename(n),
-		);
-	} catch {
-		return null;
-	}
-	return entries.map((f) => {
-		let description: string | null = null;
-		try {
-			description = extractFrontmatterField(
-				readFileSync(join(root, "brain", f), "utf-8"),
-				"description",
-			);
-		} catch {
-			/* unreadable → no description */
-		}
-		return { name: f.replace(/\.md$/i, ""), description };
-	});
-}
 
 function main(): void {
 	const root = resolveProjectDir(process.cwd());
@@ -57,7 +28,13 @@ function main(): void {
 		process.stderr.write("brain/ not found — run from the vault root.\n");
 		process.exit(1);
 	}
-	process.stdout.write(generateMemoryIndex(notes));
+	const index = generateMemoryIndex(notes);
+	process.stdout.write(index);
+	const problem = overBudgetMessage(index);
+	if (problem !== null) {
+		process.stderr.write(`${problem}\n`);
+		process.exitCode = 1;
+	}
 }
 
 if (isMainModule(import.meta.url)) main();

@@ -75,6 +75,7 @@ import {
 import { parseInfraRootFilenames } from "./lib/session-start.ts";
 import { claimChanged } from "./lib/hint-state.ts";
 import { reportKey } from "./lib/report-key.ts";
+import { refreshMemoryIndex } from "./lib/memory-refresh.ts";
 import { resolveProjectDir } from "./lib/project-dir.ts";
 
 const DEBOUNCE_MS = 30_000;
@@ -146,7 +147,10 @@ const report = scanActiveHygiene(
 	parseInfraRootFilenames(manifestJson),
 	parseMemoryRoot(manifestJson),
 );
+// brain/ may have changed this turn, by any route: the index follows (#425).
+const memoryProblem = refreshMemoryIndex(vaultRoot);
 const hygieneLines = formatActiveHygiene(report);
+if (memoryProblem !== null) hygieneLines.push(...(hygieneLines.length > 0 ? [""] : []), `⚠️  ${memoryProblem.text}`);
 
 // No trailing newline: this is a message rendered by the agent's UI, not a
 // line written to a stream.
@@ -164,8 +168,8 @@ const message =
 const sessionId = input?.session_id;
 const isStop = input?.hook_event_name === "Stop";
 const hasSession = typeof sessionId === "string" && sessionId !== "";
-const key = reportKey({ checklist, report }, HYGIENE_VOLATILE_FIELDS);
-const claims = hygieneClaims(report);
+const key = reportKey({ checklist, report, memoryIndex: memoryProblem?.kind ?? null }, HYGIENE_VOLATILE_FIELDS);
+const claims = [...hygieneClaims(report), ...(memoryProblem !== null ? [memoryProblem.claim] : [])];
 
 if (omMod === "report") {
 	// The mod's own run (lib/om-mod.ts): the report as data. The mod draws the

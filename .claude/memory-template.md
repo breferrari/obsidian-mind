@@ -1,14 +1,14 @@
 # Auto Memory
 
-All project memories live in the vault (git-tracked). This file is a lightweight index.
+All project memories live in the vault (git-tracked). Claude Code's `MEMORY.md` is a lightweight index of them.
 
 ## Rule: Vault-First Memories
 
-**All new memories for this project MUST be written to vault notes in `brain/`, NOT to files in this directory.**
+**All new memories for this project MUST be written to vault notes in `brain/`, NOT to files in Claude Code's memory folder.**
 
 - Durable knowledge → `brain/` notes (git-tracked, Obsidian-browsable, linked)
-- This `MEMORY.md` → index only, pointers to vault locations
-- Never create new `.md` files in this `~/.claude/` memory directory — they aren't version-controlled
+- `MEMORY.md` → index only, pointers to vault locations
+- Never create new `.md` files in the `~/.claude/` memory folder — they aren't version-controlled
 
 ## Where to Find Things
 
@@ -25,7 +25,6 @@ All project memories live in the vault (git-tracked). This file is a lightweight
 
 ## Setup
 
-1. Find your project memory path: `~/.claude/projects/<encoded-path>/memory/`
-2. Copy this file there as `MEMORY.md`
-3. Claude Code will auto-load it at the start of every conversation
-4. When Claude creates memories, they go to vault notes — not this directory
+Nothing to copy. Once Claude Code has a memory folder for this vault (`~/.claude/projects/<encoded-path>/memory/`), the session-start and Stop hooks write `MEMORY.md` there from the notes in `brain/` and keep it current. A `MEMORY.md` you wrote yourself is reported and left alone.
+
+When Claude creates memories, they go to vault notes, not to that folder.
