@@ -6,7 +6,9 @@
  * Two hooks use it, each with its own gitignored JSON state file:
  *  - classify-message fires the same routing hint every time a keyword
  *    recurs; a long shipping session paid the WIN hint dozens of times.
- *    `claimUnseen` keeps a set per session: each hint fires once.
+ *    `claimUnseen` keeps a set per session: each hint fires once, and so
+ *    does each subject a message names, until `forget` clears those at a
+ *    compaction.
  *    (`.claude/scripts/.hint-state.json`; tests set CLASSIFY_HINT_STATE.)
  *  - stop-checklist runs after every response. `claimChanged` keeps the
  *    last report per session: it shows again only when the report differs
@@ -26,8 +28,17 @@
  */
 
 import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { writeFileAtomic } from "./atomic-write.ts";
+import { envPath } from "./env-path.ts";
 import { debug } from "./hook-io.ts";
+
+/** classify-message's state file. CLASSIFY_HINT_STATE routes it into a tmp path for tests. */
+export const HINT_STATE_PATH = envPath(process.env, "CLASSIFY_HINT_STATE", join(dirname(fileURLToPath(import.meta.url)), "..", ".hint-state.json"));
+
+/** Marks a subject's entry among the hints a session has seen (lib/subjects.ts). */
+export const SUBJECT_KEY = "subject:";
 
 export type HintSessionEntry = {
 	readonly seen: readonly string[];
@@ -139,6 +150,9 @@ function saveHintState(path: string, state: HintState, now: Date): void {
 	}
 }
 
+/** The names this session has not seen yet, without recording them. */
+export const peekUnseen = (path: string, sessionId: string, names: readonly string[]): string[] => unseen(loadHintState(path), sessionId, names);
+
 /**
  * The names this session has not seen yet, now recorded as seen. Each name
  * is returned once per session; a missing or unreadable state file returns
@@ -182,4 +196,16 @@ export function claimChanged(
 	const entry = { seen: [value], updated: now.toISOString() };
 	saveHintState(path, { ...state, [sessionId]: entry }, now);
 	return changed;
+}
+
+/**
+ * Drop this session's names that start with `prefix`, so each is new again.
+ * What the agent read about a subject does not survive a compaction.
+ */
+export function forget(path: string, sessionId: string, prefix: string, now: Date = new Date()): void {
+	const state = loadHintState(path);
+	const entry = state[sessionId];
+	if (!entry?.seen.some((s) => s.startsWith(prefix))) return;
+	const kept = { seen: entry.seen.filter((s) => !s.startsWith(prefix)), updated: now.toISOString() };
+	saveHintState(path, { ...state, [sessionId]: kept }, now);
 }

@@ -89,6 +89,7 @@ import {
 
 import { takeReinject } from "./lib/reinject.ts";
 import { HANDOFF_DIR } from "./lib/stop-handoff.ts";
+import { forget, HINT_STATE_PATH, SUBJECT_KEY } from "./lib/hint-state.ts";
 import { debug, envelopedLimit, fitWithMeter, type OutputLimit, readStdinJson, writeHookOutput } from "./lib/hook-io.ts";
 import { readOmMod } from "./lib/om-mod.ts";
 import { refreshMemoryIndex } from "./lib/memory-refresh.ts";
@@ -147,10 +148,17 @@ if (envFile) {
 	}
 }
 
+// What the agent read about a subject does not survive a compaction, so the
+// next mention names its notes again (classify-message.ts, #430). Before the
+// stand-down: this run is the one that always gets the real event.
+if (hookInput?.source === "compact" && typeof hookInput.session_id === "string" && hookInput.session_id !== "") {
+	forget(HINT_STATE_PATH, hookInput.session_id, SUBJECT_KEY);
+}
+
 // A Claude Code mod that delivers this layer itself flags the event it
 // passes down (lib/om-mod.ts): stand down before every other side effect,
 // since the mod's own run of this script performs them. The export above is
-// the exception: Claude Code gives CLAUDE_ENV_FILE to hook processes only, so
+// an exception: Claude Code gives CLAUDE_ENV_FILE to hook processes only, so
 // the mod's run never sees it and this run is the only one that can write it.
 // `deliver` is the mod's run: the output becomes an instruction file, which
 // compaction keeps whole, so it is always the full layer and is not held
@@ -164,6 +172,8 @@ const delivering = omMod === "deliver";
 // the stored context consumes it, so after the stand-down, which injects nothing.
 const compressed =
 	typeof hookInput?.session_id === "string" && hookInput.session_id !== "" && takeReinject(HANDOFF_DIR, hookInput.session_id) !== null;
+// Taking it here leaves classify-message.ts nothing to take, so its forget would not run.
+if (compressed) forget(HINT_STATE_PATH, hookInput?.session_id as string, SUBJECT_KEY);
 const mode = delivering || compressed ? "full" : injectionMode(hookInput?.source);
 
 process.chdir(cwd);
