@@ -149,7 +149,7 @@ export function readFrontmatterKeys(fm: string): { keys: Set<string>; tags: stri
 			}
 			continue;
 		}
-		const item = inTags ? /^\s+-\s*(.+)$/.exec(line) : null;
+		const item = inTags ? /^\s*-\s*(.+)$/.exec(line) : null;
 		if (item) tags.push((item[1] as string).trim().replace(/^["']|["']$/g, ""));
 		else if (line.trim() !== "" && !/^\s/.test(line)) inTags = false;
 	}

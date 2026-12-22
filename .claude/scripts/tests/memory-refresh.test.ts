@@ -11,11 +11,43 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, utimesSync,
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { collectBrainNotes } from "../generate-memory-index.ts";
-import { refreshMemoryIndex } from "../lib/memory-refresh.ts";
+import { collectBrainNotes, refreshMemoryIndex } from "../lib/memory-refresh.ts";
 import { rmTemp, runScript } from "./_helpers.ts";
 
 const SCRIPTS = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+/** `.claude/memory-template.md` as releases up to v10.0.0 shipped it. */
+const COPIED_STARTER = `# Auto Memory
+
+All project memories live in the vault (git-tracked). This file is a lightweight index.
+
+## Rule: Vault-First Memories
+
+**All new memories for this project MUST be written to vault notes in \`brain/\`, NOT to files in this directory.**
+
+- Durable knowledge → \`brain/\` notes (git-tracked, Obsidian-browsable, linked)
+- This \`MEMORY.md\` → index only, pointers to vault locations
+- Never create new \`.md\` files in this \`~/.claude/\` memory directory — they aren't version-controlled
+
+## Where to Find Things
+
+| Topic | Vault Location |
+|-------|---------------|
+| Technical gotchas | \`brain/Gotchas.md\` |
+| Patterns and conventions | \`brain/Patterns.md\` |
+| Key decisions | \`brain/Key Decisions.md\` |
+| Goals and focus | \`brain/North Star.md\` |
+| Slash commands and skills | \`brain/Skills.md\` |
+| People and org context | \`org/People & Context.md\` |
+| Active work and projects | \`work/Index.md\` |
+| Performance evidence | \`perf/Brag Doc.md\` |
+
+## Setup
+
+1. Find your project memory path: \`~/.claude/projects/<encoded-path>/memory/\`
+2. Copy this file there as \`MEMORY.md\`
+3. Claude Code will auto-load it at the start of every conversation
+4. When Claude creates memories, they go to vault notes — not this directory
+`;
 let tmp = "";
 let root = "";
 let mem = "";
@@ -77,6 +109,16 @@ describe("refreshMemoryIndex", () => {
 		assert.match(memory(), /first wording/);
 	});
 
+	test("the starter file earlier releases had users copy is replaced, unless it was edited", () => {
+		for (const text of [COPIED_STARTER, COPIED_STARTER.replaceAll("\n", "\r\n")]) {
+			writeFileSync(join(mem, "MEMORY.md"), text);
+			assert.equal(refreshMemoryIndex(root), null);
+			assert.match(memory(), /first wording/);
+		}
+		writeFileSync(join(mem, "MEMORY.md"), `${COPIED_STARTER}- the deploy key rotates in March\n`);
+		assert.equal(refreshMemoryIndex(root)?.kind, "not-generated");
+	});
+
 	test("over budget: written whole, and reported", () => {
 		for (let i = 0; i < 150; i++) brain(`Topic ${i}`, "d".repeat(150));
 		assert.equal(refreshMemoryIndex(root)?.kind, "over-budget");
@@ -94,11 +136,13 @@ describe("collectBrainNotes reads a note's place in the tree", () => {
 		brain("Listed", "x", "[[brain/Gotchas|alias]] and [[Patterns#Part]]", "pinned: true\n");
 		writeFileSync(join(root, "brain", "Inline.md"), "---\ndescription: y\ntags: [brain, index]\n---\n\nThe word moc in the body.\n");
 		writeFileSync(join(root, "brain", "Body.md"), "---\ndescription: z\ntags:\n  - brain\n---\n\ntags: index\n");
+		writeFileSync(join(root, "brain", "Flush.md"), "---\ndescription: w\ntags:\n- moc\n---\n");
 		const by = new Map((collectBrainNotes(root) ?? []).map((n) => [n.name, n]));
 		assert.equal(by.get("Listed")?.pinned, true);
 		assert.equal(by.get("Listed")?.isIndex, false);
 		assert.deepEqual(by.get("Listed")?.links, ["Gotchas", "Patterns"]);
 		assert.equal(by.get("Inline")?.isIndex, true);
+		assert.equal(by.get("Flush")?.isIndex, true);
 		assert.equal(by.get("Body")?.isIndex, false);
 	});
 });

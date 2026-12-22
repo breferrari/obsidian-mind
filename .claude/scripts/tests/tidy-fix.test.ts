@@ -20,6 +20,7 @@ import { join, dirname, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 
+import { GENERATED_PREFIX } from "../lib/automemory-index.ts";
 import { assertNotKilled, rmTemp, SCRIPT_TIMEOUT_MS } from "./_helpers.ts";
 import { projectSlug } from "../lib/memory-refresh.ts";
 
@@ -94,7 +95,7 @@ before(() => {
 		'---\ndescription: "patterns"\n---\n# P\n',
 	);
 	writeFileSync(join(ROOT, "brain/Collide.md"), "# existing brain note\n");
-	writeFileSync(join(MEMDIR, "MEMORY.md"), "old index\n");
+	writeFileSync(join(MEMDIR, "MEMORY.md"), `${GENERATED_PREFIX} old index\n`);
 	writeFileSync(join(MEMDIR, "stray-note.md"), "# stray durable knowledge\n");
 	writeFileSync(join(MEMDIR, "Collide.md"), "# different content\n");
 });
@@ -187,7 +188,7 @@ describe("tidy-fix — failures are reported as failed, never fixed", () => {
 		mkdirSync(join(root, "work/archive/2025/Blocked.md"), { recursive: true });
 		writeFileSync(join(root, "work/archive/2025/Blocked.md/keep.txt"), "x");
 		mkdirSync(join(root, "brain"), { recursive: true });
-		writeFileSync(join(mem, "MEMORY.md"), "old index\n");
+		writeFileSync(join(mem, "MEMORY.md"), `${GENERATED_PREFIX} old index\n`);
 		// A directory with a markdown name: listed as a stray, unreadable.
 		mkdirSync(join(mem, "unreadable.md"));
 		writeFileSync(join(mem, "good.md"), "# good\n");
@@ -259,6 +260,24 @@ describe("projectSlug — Claude Code's project folder naming", () => {
 	});
 });
 
+describe("tidy-fix — a MEMORY.md written by hand", () => {
+	test("is left as it is, and so is the stray, which is copied to brain/", () => {
+		const root = mkdtempSync(join(tmpdir(), "tidy-fix-own-"));
+		const mem = mkdtempSync(join(tmpdir(), "tidy-fix-own-mem-"));
+		try {
+			mkdirSync(join(root, "brain"));
+			writeFileSync(join(mem, "MEMORY.md"), "my own notes\n");
+			writeFileSync(join(mem, "stray.md"), "# stray\n");
+			assert.match(run(["--apply"], root, mem).stdout, /index NOT regenerated.*strays left in place/);
+			assert.equal(readFileSync(join(mem, "MEMORY.md"), "utf-8"), "my own notes\n");
+			assert.ok(existsSync(join(mem, "stray.md")) && existsSync(join(root, "brain/stray.md")));
+		} finally {
+			rmTemp(root);
+			rmTemp(mem);
+		}
+	});
+});
+
 describe("tidy-fix — memory folder derived without the override", () => {
 	test("finds <config>/projects/<slug>/memory and migrates the stray", () => {
 		const root = mkdtempSync(join(tmpdir(), "tidy-fix-slug-"));
@@ -267,7 +286,7 @@ describe("tidy-fix — memory folder derived without the override", () => {
 			mkdirSync(join(root, "brain"), { recursive: true });
 			const mem = join(config, "projects", projectSlug(root), "memory");
 			mkdirSync(mem, { recursive: true });
-			writeFileSync(join(mem, "MEMORY.md"), "old index\n");
+			writeFileSync(join(mem, "MEMORY.md"), `${GENERATED_PREFIX} old index\n`);
 			writeFileSync(join(mem, "found.md"), "# found\n");
 			const { stdout, code } = run(["--apply"], root, "", { CLAUDE_CONFIG_DIR: config });
 			assert.equal(code, 0, stdout);

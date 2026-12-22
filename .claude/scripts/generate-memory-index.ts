@@ -16,54 +16,10 @@
  * vault-manifest.json (lib/project-dir.ts), from CLAUDE_PROJECT_DIR when set.
  */
 
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 import { isMainModule } from "./lib/main-guard.ts";
-import {
-	extractFrontmatterField,
-	isMarkdownFilename,
-} from "./lib/session-start.ts";
-import { generateMemoryIndex, overBudgetMessage, type BrainNote } from "./lib/automemory-index.ts";
-import { extractWikilinkTargets } from "./lib/wikilinks.ts";
+import { generateMemoryIndex, overBudgetMessage } from "./lib/automemory-index.ts";
+import { collectBrainNotes } from "./lib/memory-refresh.ts";
 import { resolveProjectDir } from "./lib/project-dir.ts";
-
-/** Whether the frontmatter tags include `index` or `moc`, in list or inline form. */
-function hasIndexTag(content: string): boolean {
-	const fm = /^---\r?\n([\s\S]*?)\r?\n---/.exec(content)?.[1] ?? "";
-	const tags = /^tags:[^\r\n]*(?:\r?\n[ \t]*-[^\r\n]*)*/m.exec(fm)?.[0].slice("tags:".length) ?? "";
-	return tags.split(/[\s,[\]"']+/).some((t) => t === "index" || t === "moc");
-}
-
-/**
- * Collect brain/ notes (name, description, place in the tree) for index generation. Exported
- * so the tidy-fix consumer regenerates the index from the same walk.
- * Returns null when brain/ is missing.
- */
-export function collectBrainNotes(root: string): BrainNote[] | null {
-	let entries: string[] = [];
-	try {
-		entries = readdirSync(join(root, "brain")).filter((n) =>
-			isMarkdownFilename(n),
-		);
-	} catch {
-		return null;
-	}
-	return entries.map((f) => {
-		const name = f.replace(/\.md$/i, "");
-		try {
-			const content = readFileSync(join(root, "brain", f), "utf-8");
-			return {
-				name,
-				description: extractFrontmatterField(content, "description"),
-				isIndex: hasIndexTag(content),
-				pinned: extractFrontmatterField(content, "pinned") === "true",
-				links: extractWikilinkTargets(content).map((t) => t.replace(/^brain\//, "").replace(/\.md$/i, "")),
-			};
-		} catch {
-			return { name, description: null }; // unreadable → listed, no description
-		}
-	});
-}
 
 function main(): void {
 	const root = resolveProjectDir(process.cwd());
