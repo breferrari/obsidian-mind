@@ -17,7 +17,7 @@ The hook scripts in `.claude/scripts/` are agent-agnostic TypeScript and shell, 
 | `validate-write.ts` | Validate frontmatter and wikilinks | PostToolUse | PostToolUse | AfterTool |
 | `qmd-promoted.ts` | For a qmd result that is a promoted raw capture, name the note that holds the current text | PostToolUse (`mcp__qmd__query`) | — | — |
 | `pre-compact.ts` | Back up transcript before compaction; under Gemini, which fires no SessionStart after compressing (read in gemini-cli's source, not observed), also store the session context for re-injection (#357) | PreCompact | — | PreCompress |
-| `stop-checklist.ts` | Wrap-up checklist and vault-hygiene drift findings, and the same MEMORY.md regeneration (Claude Code and Codex: per response, deduped; Gemini: once, at shutdown) | Stop | Stop | SessionEnd |
+| `stop-checklist.ts` | Wrap-up checklist and vault-hygiene drift findings, notes an uncommitted change broke, however it was made, and the same MEMORY.md regeneration (Claude Code and Codex: per response, deduped; Gemini: once, at shutdown) | Stop | Stop | SessionEnd |
 
 Codex runs these hooks only once the vault folder is trusted and each hook approved (observed with Codex CLI 0.160.0 as of 2026-10-13, #345; the setup is in README's "Using with Other Agents").
 

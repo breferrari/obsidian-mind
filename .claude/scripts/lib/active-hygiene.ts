@@ -852,7 +852,8 @@ function capped<T>(items: readonly T[]): { readonly shown: readonly T[]; readonl
 	return { shown: items.slice(0, HYGIENE_LIST_CAP), more: rest > 0 ? `… and ${rest} more` : null };
 }
 
-function listCapped<T>(items: readonly T[], render: (item: T) => string): string[] {
+/** One rendered line per item, capped. */
+export function listCapped<T>(items: readonly T[], render: (item: T) => string): string[] {
 	const { shown, more } = capped(items);
 	return more === null ? shown.map(render) : [...shown.map(render), `   - ${more}`];
 }
