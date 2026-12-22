@@ -55,7 +55,7 @@ describe("vaultSyncNote", () => {
 		assert.equal(vaultSyncNote(here), null);
 		commit(here, "Mine.md");
 		writeFileSync(join(here, "New.md"), "x");
-		assert.equal(vaultSyncNote(here), null);
+		assert.equal(vaultSyncNote(here, Date.now() + 3_600_000), null);
 	});
 
 	test("behind: says how far, and names the notes as they are spelled", () => {
