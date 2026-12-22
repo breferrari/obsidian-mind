@@ -28,7 +28,7 @@ on:
 
 env:
   # The version the mod is known to work on; the weekly run overrides it.
-  CLAUDE_CODE_VERSION: ${{ github.event_name == 'schedule' && 'latest' || '2.1.288' }}
+  CLAUDE_CODE_VERSION: ${{ github.event_name == 'schedule' && 'latest' || '2.1.355' }}
 
 jobs:
   mod:

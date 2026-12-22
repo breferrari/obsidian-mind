@@ -44,7 +44,20 @@ describe("session context (#265)", () => {
 
 		// What prompt.context will add, and the re-render that makes it add it.
 		expect(lastContext(seen)).toBe(CONTEXT);
-		expect(seen.invalidated).toEqual(["prompt.context", "prompt.context"], "redrawn when cleared, and again with the new context");
+		// Redrawn when cleared, and again with the new context.
+		expect(seen.invalidated).toEqual(["prompt.context", "prompt.context"]);
+	});
+
+	test("the same start heard twice, one after the other or at once, delivers one context and stands the hook down both times", async ($, on) => {
+		// A plugin that finishes loading late can hear SessionStart again (Claude Code 2.1.334).
+		const seen = vault(on, { exitCode: 0, stdout: CONTEXT });
+		const start = () => $.classic.SessionStart({ source: "startup" });
+		await start();
+		await start();
+		expect(lastContext(seen)).toBe(CONTEXT);
+		await Promise.all([start(), start()]);
+		expect(lastContext(seen)).toBe(CONTEXT);
+		expect(seen.passedDown.map((e) => e["om_mod"])).toEqual(["standdown", "standdown", "standdown", "standdown"]);
 	});
 
 	test("a run that fails after one that worked clears the old context, so it cannot ride beside fresh hook output", async ($, on) => {
