@@ -32,6 +32,8 @@ before(() => {
 	put("memories/2026/01/2026-01-06 Broken.md", 'promoted: "#^om-1"\n');
 	put("memories/2026/01/2026-01-07 A B.md", "promoted: brain/Patterns\n");
 	put("memories/2026/01/2026-01-07 A-B.md", "promoted: brain/Gotchas\n");
+	put("memories/2026/01/2026-01-10 Rotate by 90° first ✅ v2.5.md", "promoted: brain/Patterns\n");
+	put(`memories/2026/01/${"2026-01-11 データ保存".normalize("NFKD")}.md`, "promoted: brain/Patterns\n");
 	put("captures/2026/01/2026-01-08 Moved root.md", "promoted: brain/Patterns\n");
 });
 after(() => rmTemp(root));
@@ -48,6 +50,13 @@ describe("promotedResults", () => {
 	test("a bare marker and a heading marker are spelled as links resolve them", () => {
 		assert.equal(find(result("v/memories/2026/01/2026-01-04-Whole-note.md"))[0]?.target, "brain/Patterns.md");
 		assert.equal(find(result("v/memories/2026/01/2026-01-05-決定-メモ.md"))[0]?.target, "brain/Patterns.md#Naming");
+	});
+
+	test("symbols, dots and marks that stand apart are matched as qmd spells them", () => {
+		// What qmd 2.5.3 prints for these two names.
+		for (const name of ["2026-01-10-Rotate-by-90b0-first-2705-v2-5", "2026-01-11-テ-ータ保存", "2026-01-11-データ保存"]) {
+			assert.equal(find(result(`v/memories/2026/01/${name}.md`)).length, 1, name);
+		}
 	});
 
 	test("several captures, each once, in the result's order", () => {

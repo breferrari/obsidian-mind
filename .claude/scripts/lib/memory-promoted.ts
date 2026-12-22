@@ -346,6 +346,14 @@ export function parsePromotedMarker(raw: unknown): PromotedRef | null {
 }
 
 /**
+ * A reference as a link resolves it: `Note.md#^id` for a block, `Note.md#Text`
+ * for a heading. Assuming the block form once handed a heading promotion back
+ * as `Note.md#^Some Heading`, which the caller could paste nowhere.
+ */
+export const formatPromotedRef = (ref: PromotedRef): string =>
+	ref.anchor === null ? ref.note : `${ref.note}#${ref.kind === "block" ? "^" : ""}${ref.anchor}`;
+
+/**
  * Strip frontmatter so an anchor cannot match inside it, then split.
  *
  * The BOM is removed FIRST. `^---` is anchored at byte zero, so a file saved

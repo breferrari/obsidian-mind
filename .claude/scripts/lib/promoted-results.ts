@@ -10,37 +10,47 @@
 
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { parsePromotedMarker } from "./memory-promoted.ts";
+import { formatPromotedRef, parsePromotedMarker } from "./memory-promoted.ts";
+import { escapeRegex } from "./regex.ts";
 import { extractFrontmatterField } from "./session-start.ts";
 
 export type PromotedResult = { readonly capture: string; readonly target: string };
 
-/** A file name as qmd prints it: every run of other characters is one hyphen. Compared in lower case, since versions differ on it. */
+/**
+ * A file name as qmd prints it: symbols and emoji as their hex code points,
+ * then every run of anything but letters and digits as one hyphen (`handelize`
+ * in qmd's store, read at 2.5.3). Compared in lower case, since versions
+ * differ on case.
+ */
 const slug = (file: string): string =>
 	file
-		.normalize("NFC")
 		.replace(/\.md$/i, "")
-		.replace(/[^\p{L}\p{N}.]+/gu, "-")
+		.replace(/(?:\p{So}\p{Mn}?|\p{Sk})+/gu, (run) => (run.match(/\p{So}|\p{Sk}/gu) ?? []).map((c) => c.codePointAt(0)?.toString(16)).join("-"))
+		.replace(/[^\p{L}\p{N}]+/gu, "-")
 		.replace(/^-+|-+$/g, "")
 		.toLowerCase();
 
-const escapeRegex = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/**
+ * Whether `file` is the one qmd printed as `wanted`. qmd slugs the name as it
+ * is on disk, where a mark may stand apart from its letter and become a
+ * hyphen, so that spelling is tried as well as the composed one.
+ */
+const isNamed = (file: string, wanted: string): boolean => slug(file) === wanted || slug(file.normalize("NFC")) === wanted;
 
 /** Each promoted capture named in `resultText`, once, in the order the result names it. */
 export function promotedResults(vaultRoot: string, memoryRoot: string, resultText: string): PromotedResult[] {
 	const out = new Map<string, string>();
 	const path = new RegExp(`(?<![\\p{L}\\p{N}_-])${escapeRegex(memoryRoot)}/(\\d{4})/(\\d{2})/([^"\\\\/?\\n:]+?)\\.md`, "giu");
-	for (const m of resultText.matchAll(path)) {
-		const dir = `${memoryRoot}/${m[1]}/${m[2]}`;
-		const wanted = slug(m[3] ?? "");
+	const named = new Set([...resultText.matchAll(path)].map((m) => `${m[1]}/${m[2]}/${slug(m[3] ?? "")}`));
+	for (const entry of named) {
+		const dir = `${memoryRoot}/${entry.slice(0, 7)}`;
 		try {
-			const files = readdirSync(join(vaultRoot, dir)).filter((f) => /\.md$/i.test(f) && slug(f) === wanted);
+			const files = readdirSync(join(vaultRoot, dir)).filter((f) => /\.md$/i.test(f) && isNamed(f, entry.slice(8)));
 			// Two names with one slug: the result cannot say which it meant.
 			if (files.length !== 1) continue;
 			const file = `${dir}/${files[0]}`;
 			const ref = parsePromotedMarker(extractFrontmatterField(readFileSync(join(vaultRoot, file), "utf-8"), "promoted"));
-			if (ref === null) continue;
-			out.set(file, ref.anchor === null ? ref.note : `${ref.note}#${ref.kind === "block" ? "^" : ""}${ref.anchor}`);
+			if (ref !== null) out.set(file, formatPromotedRef(ref));
 		} catch {
 			/* no such folder, or unreadable: nothing to say about it */
 		}
